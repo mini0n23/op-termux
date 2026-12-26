@@ -94,6 +94,12 @@ jobs:
       - name: Verify release checksums
         run: cd "dist/release/${{ steps.meta.outputs.version }}" && sha256sum -c SHA256SUMS
 
+      - name: Test upstream update gate
+        run: python3 tests/test_upstream.py
+
+      - name: Test release packaging and device-test kits
+        run: python3 tests/test_release.py "dist/release/${{ steps.meta.outputs.version }}"
+
       - name: Test installer, updater and rollback
         run: bash tests/test_installer.sh "dist/release/${{ steps.meta.outputs.version }}"
 

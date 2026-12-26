@@ -124,13 +124,6 @@ def ensure_rust(lock: dict) -> None:
     cargo = cargo_home / "bin" / ("cargo.exe" if IS_WINDOWS else "cargo")
     rustup = cargo_home / "bin" / ("rustup.exe" if IS_WINDOWS else "rustup")
     env = {"RUSTUP_HOME": str(rustup_home), "CARGO_HOME": str(cargo_home), "PATH": os.environ.get("PATH", "")}
-    if not cargo.exists() and not IS_WINDOWS:
-        # A host-wide rustup install is fine on Linux CI; use it through the same environment.
-        system_rustup = shutil.which("rustup")
-        system_cargo = shutil.which("cargo")
-        if system_rustup and system_cargo:
-            cargo, rustup = Path(system_cargo), Path(system_rustup)
-            env = {"PATH": os.environ.get("PATH", "")}
     if rustup.exists():
         installed = run([str(rustup), "target", "list", "--installed"], capture=True, check=False, env=env).stdout.split()
         current = run([str(cargo), "--version"], capture=True, check=False, env=env).stdout

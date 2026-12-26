@@ -283,6 +283,7 @@ python3 scripts/package_release.py --repo <owner>/<repo>
 python3 scripts/bake_installer.py <owner>/<repo>  # writes root install.sh (the sync workflow does this on push)
 python3 scripts/package_device_test.py --arch all # builds per-arch device-test kits (also uploaded by CI)
 python3 tests/test_release.py       # deterministic packaging, device kits + content/hash checks
+python3 tests/test_upstream.py      # upstream-watch update gate (compatible bump vs incompatible reject)
 bash tests/test_installer.sh dist/release/2.6.7-termux.1   # install/update/rollback/doctor/uninstall flows (needs bash)
 ```
 
