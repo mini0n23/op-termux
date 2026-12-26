@@ -47,7 +47,10 @@ Every pin, URL and checksum lives in [`upstream.lock.json`](upstream.lock.json).
 | Play Store Termux | ❌ Not supported (install Termux from F-Droid or GitHub) |
 
 Disk space: the installed `opencode.bin` is ~220 MB (arm64) / ~227 MB (x86_64); the compressed release tarball is
-~93–96 MB. Allow ~350 MB free during an update (old + new copy + download).
+~93–96 MB. Allow **~550 MiB free for a fresh install** and **~800 MiB free for an update** — the tarball, extracted
+stage, verified rollback backup and new copy coexist briefly; `opencode-termux update` preflights free space and
+aborts cleanly. After an update the previous release stays as the rollback backup (~210–217 MiB), so steady usage is
+~420–435 MiB until the next update or `opencode-termux rollback`.
 
 ---
 
@@ -104,10 +107,14 @@ page**. See [`docs/DEVICE_TEST.md`](docs/DEVICE_TEST.md) for the full guide. Sho
    sh device-test.sh
    ```
 
-   It installs into an isolated prefix (`~/.opencode-termux-test/prefix`, existing setup untouched; add
-   `--real-prefix` for `$PREFIX`), runs the installer's checksum/smoke checks, `doctor`, CLI/server/PTY checks and a
-   15-second TUI startup capture, then writes `~/opencode-termux-device-report.txt`. Exit code 0 means every check
-   passed; `sh device-test.sh --cleanup` removes the isolated copy afterwards.
+   It installs into an isolated prefix with an isolated `HOME`/XDG/DB under `~/.opencode-termux-test/` (your
+   `$PREFIX/bin/opencode`, config and database are untouched; if `ripgrep`, `libc++` or `ca-certificates` are missing,
+   the installer runs `pkg install` into Termux as usual, and the PTY socket directory uses Termux's short
+   `$PREFIX/tmp`). Allow ~1 GB free while the kit is extracted and tested. Add `--real-prefix` to test replacing the
+   real `$PREFIX` instead. It runs the installer's checksum/smoke checks, `doctor`, CLI checks, private and managed
+   server/API checks, a real persistent-PTY create/read/remove test, an update+rollback cycle with the real binary
+   when ≥ ~900 MB is free, and a 15-second TUI startup capture, then writes `~/opencode-termux-device-report.txt`.
+   Exit code 0 means every check passed; `sh device-test.sh --cleanup` removes the isolated copy afterwards.
 2. **Via GitHub Actions without publishing:** run **Build Termux release** with `publish` unchecked; download the
    `device-test-<version>` artifact from the Actions run (two kits, one per architecture) and use it as above.
    Nothing is created on the releases page.
@@ -129,10 +136,13 @@ opencode-termux rollback     # restore the previous installed release
 opencode-termux uninstall    # remove binaries (keeps config, sessions, cache; add --purge to remove them)
 ```
 
-- `opencode upgrade [args]` is routed to `opencode-termux update`; `opencode uninstall` is routed to
-  `opencode-termux uninstall`. Upstream's own self-updater is disabled at launch (`OPENCODE_DISABLE_AUTOUPDATE=1`),
-  because it would try to install glibc binaries that cannot run on Android.
-- `OPENCODE_TERMUX_VERSION=2.6.7-termux.1 opencode-termux update` installs a specific release.
+- `opencode upgrade [args]` and its upstream alias `opencode update [args]` are routed to `opencode-termux update`
+  (positional `VERSION` or `--version VERSION`, `--method METHOD` accepted); `opencode uninstall` is routed to
+  `opencode-termux uninstall` (`--dry-run`, `--force` honored). Upstream's own self-updater is disabled at launch
+  (`OPENCODE_DISABLE_AUTOUPDATE=1`), because it would try to install glibc binaries that cannot run on Android.
+- `OPENCODE_TERMUX_VERSION=2.6.7-termux.1 opencode-termux update` (or `opencode-termux update 2.6.7-termux.1`)
+  installs a specific release; `opencode-termux uninstall --dry-run` prints what would be removed without changing
+  anything; `opencode-termux rollback` verifies the backup's checksums before restoring it.
 - `OPENCODE_TERMUX_REPO=owner/repo` or `OPENCODE_TERMUX_BASE_URL=https://mirror/...` can point the manager at a
   mirror/another repository (the default repository is baked into the installed manager at release time; see
   `opencode-termux help`).
@@ -146,8 +156,13 @@ opencode-termux uninstall    # remove binaries (keeps config, sessions, cache; a
   Android 11+ arm64.
 - `LD_LIBRARY_PATH` includes `$PREFIX/lib` so `@parcel/watcher`'s Android binding can load Termux's
   `libc++_shared.so`.
-- `TMPDIR` defaults to `$PREFIX/tmp`, and `OPENCODE_PTY_SOCKET_DIR` is set to it (the PTY daemon's default `/tmp`
-  is not writable on Android).
+- `TMPDIR` defaults to `$PREFIX/tmp` (relative values are replaced) and is created if missing. `OPENCODE_PTY_SOCKET_DIR`
+  defaults to `$TMPDIR`, except a path longer than 45 characters falls back to Termux's
+  `/data/data/com.termux/files/usr/tmp` when available: `opencode-pty` appends `/opencode-pty-<uid>/<32 hex>.sock`,
+  which must fit Android's 108-byte `sun_path`. Set an explicit short absolute path if you use a custom prefix.
+  Paths in `$PREFIX`, `TMPDIR` and the socket directory should not contain spaces or colons (Bionic splits
+  `LD_PRELOAD`/`LD_LIBRARY_PATH` on those); both variables are prepended to any existing values and inherited by
+  OpenCode's child processes (shell tool, terminals, background server).
 - `OPENCODE_DISABLE_AUTOUPDATE=1`, and XDG directories default to `~/.config`, `~/.local/share`, `~/.cache`,
   `~/.local/state`.
 
@@ -320,20 +335,21 @@ opencode.bin (x86_64)  227,154,544 bytes  sha256 1c76dc0d7ec5b46f9385e3b496bdd72
             librust_pty.so (1fc9780e82c93088…)
 native libs: each verified to have zero unresolved symbols against the NDK API 28 Bionic stubs.
 local release artifacts (repo baked as local/opencode-termux; rebuilt fresh from clean checkouts):
-  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,326,305 bytes  sha256 e7312622fe9b2b63d372e0ae04e9338fb1d33446cf32420c64cb459343a3f9db
-  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,962,627 bytes  sha256 5cff1adc75b3810275ef563896404e810d41c4360800eaf8c24c6e1a3bbc7f31
-  install.sh (release asset)                     6,863 bytes       sha256 38080aaa585d6cfa9158c43ceb85df9aad80018d6ffccf2d1c7e230e6c01ab9e
-  install.sh (repo root)                         6,863 bytes       sha256 38080aaa585d6cfa9158c43ceb85df9aad80018d6ffccf2d1c7e230e6c01ab9e
+  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,329,889 bytes  sha256 e8d7f010f2384f6890f873ff1e1c76a442f17862b2d5ad8e1e57d1765b5e41d2
+  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,966,972 bytes  sha256 e1ee3956100674221e9a2ecd04e589c5b745cb580de5b90111415092dd1ac66c
+  install.sh (release asset)                     8,743 bytes       sha256 9f95a3e7e4cba8fb79688a22dc51bb24bb778107e12e50d425e12eda0c834b19
+  install.sh (repo root)                         8,743 bytes       sha256 9f95a3e7e4cba8fb79688a22dc51bb24bb778107e12e50d425e12eda0c834b19
   release.json                                   415 bytes         sha256 81c5e78b196b672aab5f5a84a16f3e121107209fbc9f4860025cef56c3789c8d
-  SHA256SUMS                                     383 bytes         sha256 ae9cf117b1a90819127c242121ce46502792ebd4432c3af4e98b5678c23c23cf
+  SHA256SUMS                                     383 bytes         sha256 3acc10205bb8cec6b2750a7faac6247b50fe7fdb58e4f2fc75168c98bc425024
 device-test kits (for pre-publish checks on a real phone; also uploaded by the build workflow):
-  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,062,757 bytes  sha256 d7eab09904e59828a1a8efe8cba77b19153949961b610c47db6a978692c6ff43
-  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,696,919 bytes  sha256 1b2a73e68cc156bbbb53d25009fe052037687f789d0902a94650fec005216b09
+  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,065,116 bytes  sha256 9790f6cd70619d6f1b914f54497037232610c468c824bbb902282ad7de606ef2
+  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,554 bytes  sha256 725833b38d76860d9bedeab2ea52ddc6d61c4cea5c7393000a67b0342f85e989
 ```
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and
 `device-test.sh`; actionlint 1.7.7 reports no issues on all four workflows. The test suite also installs through the
-root `install.sh` and builds/validates both device-test kits.
+root `install.sh`, builds/validates both device-test kits, refuses a corrupted rollback backup, checks
+`uninstall --dry-run`, and exercises positional update targets and the `opencode update` alias.
 
 The release binaries are compiled from clean upstream checkouts (no forked or community Termux repository is used);
 after deleting `upstream/`, `.tools/src/`, `.tools/natives/` and `dist/`, the full pipeline above was rerun end-to-end
@@ -348,17 +364,24 @@ and embedded payload layout reflect the build host/toolchain cache; the verifica
 
 - **`opencode: command not found`** — `$PREFIX/bin` should be on `PATH` in Termux; open a new session or run
   `hash -r`.
-- **Run `opencode-termux doctor`** — it checks installed file hashes, `rg`, `libc++_shared.so`, `libtagfix.so` and
-  `TMPDIR` writability. Fix hints are printed next to each failure.
+- **Run `opencode-termux doctor`** — it checks installed file checksums, architecture vs `manifest.json`, required
+  tools, `rg`/`libc++_shared.so`, `libtagfix.so`, `TMPDIR` writability, PTY socket directory length, and runs the
+  installed launcher's `--version` as a smoke test. Fix hints are printed next to each failure.
 - **TUI crashes immediately or shows pointer/tag errors** — make sure you launch through the installed
   `$PREFIX/bin/opencode` wrapper (it sets `LD_PRELOAD=…/libtagfix.so`); running `opencode.bin` directly bypasses the
   pointer-tagging fix and environment setup.
 - **Shell tool / terminal fails to start** — `pkg install libc++ ripgrep`, ensure `$TMPDIR` is writable, and check
-  `$PREFIX/tmp`; the PTY daemon socket is placed under `$TMPDIR/opencode-pty-<uid>/`.
+  the PTY socket path length: the socket is `$OPENCODE_PTY_SOCKET_DIR/opencode-pty-<uid>/<32 hex>.sock` and must be
+  ≤ 107 bytes. With a custom/isolated prefix or long `TMPDIR`, export a short directory, e.g.
+  `OPENCODE_PTY_SOCKET_DIR=/data/data/com.termux/files/usr/tmp opencode`, then run `opencode-termux doctor`.
 - **File search finds nothing** — `pkg install ripgrep` (the launcher does not bundle `rg`).
 - **Update fails with checksum mismatch** — the download is corrupt or `SHA256SUMS` does not match the artifact;
   nothing was changed. Retry on a stable connection, or install a specific version with
   `opencode-termux update --version 2.6.7-termux.1`.
+- **Update fails with "not enough free space" / ENOSPC** — free ~800 MiB and retry; the preflight refuses before
+  downloading when less than ~830 MiB is available. `rollback` verifies the backup's checksums and refuses a corrupt
+  or incomplete backup without touching the current install. Note that re-running `install.sh` is a fresh install:
+  it removes any stale rollback backup (use `opencode-termux update --force` to reinstall while keeping rollback).
 - **Logs** — `~/.local/share/opencode/log/opencode.log` (add `OPENCODE_LOG_LEVEL=DEBUG` for more detail, and redact
   secrets before sharing).
 

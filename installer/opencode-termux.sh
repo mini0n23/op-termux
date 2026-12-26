@@ -15,7 +15,6 @@ PREFIX=$(CDPATH='' cd -- "$BINDIR/.." && pwd)
 LIBEXEC_DIR="$PREFIX/libexec/opencode-termux"
 SHARE_DIR="$PREFIX/share/opencode-termux"
 BACKUP_DIR="$PREFIX/libexec/opencode-termux-backup"
-UPSTREAM_VERSION="2.6.7"
 WORK=""
 
 say() { printf '%s\n' "$*"; }
@@ -25,7 +24,10 @@ have() { command -v "$1" >/dev/null 2>&1; }
 cleanup() {
   [ -n "$WORK" ] && [ -d "$WORK" ] && rm -rf "$WORK"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 http_get() { # url outfile
   if have curl; then
@@ -119,8 +121,9 @@ fetch_and_stage() { # version workdir -> sets STAGE
       XDG_CACHE_HOME="$work/xdg-cache" XDG_STATE_HOME="$work/xdg-state" \
       "$stage/libexec/opencode-termux/opencode.bin" --version 2>&1
     ) || die "staged binary failed its --version smoke test: $smoke"
+    upstream="${version%-termux.*}"
     case "$smoke" in
-      *"$UPSTREAM_VERSION"*) ;;
+      *"$upstream"*) ;;
       *) die "staged binary reported an unexpected version: $smoke" ;;
     esac
     say "Smoke test OK: $smoke"
@@ -129,13 +132,27 @@ fetch_and_stage() { # version workdir -> sets STAGE
 }
 
 backup_current() {
-  rm -rf "$BACKUP_DIR"
+  rm -rf "$BACKUP_DIR" || die "cannot remove old rollback backup"
   mkdir -p "$BACKUP_DIR/bin" "$BACKUP_DIR/libexec" "$BACKUP_DIR/share" || die "cannot create backup directory"
-  [ -f "$BINDIR/opencode" ] && cp -p "$BINDIR/opencode" "$BACKUP_DIR/bin/opencode"
-  [ -f "$BINDIR/opencode-termux" ] && cp -p "$BINDIR/opencode-termux" "$BACKUP_DIR/bin/opencode-termux"
-  [ -d "$LIBEXEC_DIR" ] && cp -a "$LIBEXEC_DIR" "$BACKUP_DIR/libexec/opencode-termux"
-  [ -d "$SHARE_DIR" ] && cp -a "$SHARE_DIR" "$BACKUP_DIR/share/opencode-termux"
-  current_version > "$BACKUP_DIR/VERSION"
+  for name in opencode opencode-termux; do
+    if [ -f "$BINDIR/$name" ]; then
+      cp -p "$BINDIR/$name" "$BACKUP_DIR/bin/$name" || die "cannot back up $name (free disk space and retry)"
+    fi
+  done
+  if [ -d "$LIBEXEC_DIR" ]; then
+    cp -a "$LIBEXEC_DIR" "$BACKUP_DIR/libexec/opencode-termux" || die "cannot back up libexec files (free disk space and retry)"
+  fi
+  if [ -d "$SHARE_DIR" ]; then
+    cp -a "$SHARE_DIR" "$BACKUP_DIR/share/opencode-termux" || die "cannot back up share files (free disk space and retry)"
+  fi
+  current_version > "$BACKUP_DIR/VERSION" || die "cannot write backup VERSION"
+  if [ ! -f "$BACKUP_DIR/bin/opencode" ] || [ ! -f "$BACKUP_DIR/bin/opencode-termux" ] \
+    || [ ! -f "$BACKUP_DIR/libexec/opencode-termux/opencode.bin" ] \
+    || [ ! -f "$BACKUP_DIR/share/opencode-termux/FILES.sha256" ]; then
+    die "rollback backup is incomplete; aborting before changing the installation"
+  fi
+  ( cd "$BACKUP_DIR" && sha256sum -c share/opencode-termux/FILES.sha256 >/dev/null 2>&1 ) \
+    || die "rollback backup failed checksum verification; aborting before changing the installation"
 }
 
 install_stage() { # stage version
@@ -143,14 +160,14 @@ install_stage() { # stage version
   say "Installing OpenCode $(cat "$stage/share/opencode-termux/VERSION") into $PREFIX"
   mkdir -p "$PREFIX/libexec" "$PREFIX/share" "$BINDIR" || die "cannot create install directories"
   rm -rf "$PREFIX/libexec/opencode-termux.new" "$PREFIX/share/opencode-termux.new"
-  cp -a "$stage/libexec/opencode-termux" "$PREFIX/libexec/opencode-termux.new" || die "cannot stage libexec"
-  cp -a "$stage/share/opencode-termux" "$PREFIX/share/opencode-termux.new" || die "cannot stage share files"
-  rm -rf "$LIBEXEC_DIR" "$SHARE_DIR"
+  cp -a "$stage/libexec/opencode-termux" "$PREFIX/libexec/opencode-termux.new" || die "cannot stage libexec (free disk space and retry)"
+  cp -a "$stage/share/opencode-termux" "$PREFIX/share/opencode-termux.new" || die "cannot stage share files (free disk space and retry)"
+  rm -rf "$LIBEXEC_DIR" "$SHARE_DIR" || die "cannot replace existing files"
   mv "$PREFIX/libexec/opencode-termux.new" "$LIBEXEC_DIR" || die "cannot install libexec"
   mv "$PREFIX/share/opencode-termux.new" "$SHARE_DIR" || die "cannot install share files"
   for name in opencode opencode-termux; do
     cp "$stage/bin/$name" "$BINDIR/.$name.new" || die "cannot stage $name"
-    chmod 755 "$BINDIR/.$name.new"
+    chmod 755 "$BINDIR/.$name.new" || die "cannot make $name executable"
     mv -f "$BINDIR/.$name.new" "$BINDIR/$name" || die "cannot install $name"
   done
 }
@@ -160,15 +177,38 @@ cmd_update() {
   force=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --version) [ $# -ge 2 ] || die "--version needs a value"; want="${2#v}"; shift 2 ;;
-      --version=*) want="${1#--version=}"; want="${want#v}"; shift ;;
+      --version|--target)
+        [ $# -ge 2 ] || die "$1 needs a value"
+        want="${2#v}"
+        shift 2
+        ;;
+      --version=*|--target=*)
+        want="${1#*=}"
+        want="${want#v}"
+        shift
+        ;;
+      --method|-m)
+        [ $# -ge 2 ] || die "$1 needs a value"
+        shift 2
+        ;;
+      --method=*|-m=*)
+        shift
+        ;;
       --force) force=1; shift ;;
-      --help|-h) say "Usage: opencode-termux update [--version VERSION] [--force]"; return 0 ;;
-      *) shift ;; # ignore flags forwarded by `opencode upgrade` (for example --method)
+      --help|-h) say "Usage: opencode-termux update [VERSION | --version VERSION] [--method METHOD] [--force]"; return 0 ;;
+      -*) shift ;;
+      *)
+        if [ -z "$want" ]; then want="${1#v}"; fi
+        shift
+        ;;
     esac
   done
   have sha256sum || die "sha256sum is required (pkg install coreutils)"
   have tar || die "tar is required (pkg install tar)"
+  for tool in awk sed head tr mktemp wc df; do
+    have "$tool" || die "$tool is required (pkg install coreutils gawk)"
+  done
+  have curl || have wget || die "curl or wget is required (pkg install curl)"
   current=$(current_version)
   target="${want:-${OPENCODE_TERMUX_VERSION:-}}"
   if [ -z "$target" ]; then
@@ -179,24 +219,50 @@ cmd_update() {
     say "opencode-termux $current is already installed (use --force to reinstall)"
     return 0
   fi
-  WORK=$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/opencode-termux.XXXXXX") || die "cannot create a temporary directory"
+  # Update peak = downloaded tarball + extracted stage + verified rollback backup + new copy.
+  avail_kb=$(df -Pk "$PREFIX" 2>/dev/null | awk 'NR==2 { print $(NF-2) }')
+  case "$avail_kb" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$avail_kb" -lt 850000 ]; then
+        die "not enough free space under $PREFIX: ${avail_kb} KiB available, at least 850000 KiB (~830 MiB) is needed for an update; free some space and retry"
+      fi
+      ;;
+  esac
+  TMPROOT="${TMPDIR:-$PREFIX/tmp}"
+  [ -d "$TMPROOT" ] || mkdir -p "$TMPROOT" 2>/dev/null || true
+  WORK=$(mktemp -d "$TMPROOT/opencode-termux.XXXXXX") || die "cannot create a temporary directory in $TMPROOT"
   fetch_and_stage "$target" "$WORK" || exit 1
   stage="$STAGE"
   if [ -d "$LIBEXEC_DIR" ]; then
     backup_current
   fi
-  install_stage "$stage" "$target"
+  if ! ( install_stage "$stage" "$target" ); then
+    if [ -d "$BACKUP_DIR" ]; then
+      say "Install failed; restoring the previous version from the verified backup" >&2
+      cmd_rollback
+    fi
+    die "failed to install opencode-termux $target"
+  fi
   say "Installed opencode-termux $target. Run 'opencode' to start."
 }
 
 cmd_rollback() {
   [ -d "$BACKUP_DIR" ] || die "no previous version is available to roll back to"
   old=$(tr -d ' \r\n' < "$BACKUP_DIR/VERSION" 2>/dev/null || true)
-  [ -n "$old" ] || die "backup is incomplete"
-  rm -rf "$PREFIX/libexec/opencode-termux.rollback"
+  [ -n "$old" ] || die "backup is incomplete; not rolling back"
+  have sha256sum || die "sha256sum is required (pkg install coreutils)"
+  if [ ! -f "$BACKUP_DIR/bin/opencode" ] || [ ! -f "$BACKUP_DIR/bin/opencode-termux" ] \
+    || [ ! -f "$BACKUP_DIR/libexec/opencode-termux/opencode.bin" ] \
+    || [ ! -f "$BACKUP_DIR/share/opencode-termux/FILES.sha256" ]; then
+    die "backup is incomplete; not rolling back"
+  fi
+  ( cd "$BACKUP_DIR" && sha256sum -c share/opencode-termux/FILES.sha256 >/dev/null 2>&1 ) \
+    || die "backup failed checksum verification; not rolling back (run: opencode-termux update --force)"
+  rm -rf "$PREFIX/libexec/opencode-termux.rollback" || die "cannot prepare rollback staging directory"
   cp -a "$BACKUP_DIR/libexec/opencode-termux" "$PREFIX/libexec/opencode-termux.rollback" || die "cannot restore libexec"
-  rm -rf "$LIBEXEC_DIR" "$SHARE_DIR"
-  mv "$PREFIX/libexec/opencode-termux.rollback" "$LIBEXEC_DIR"
+  rm -rf "$LIBEXEC_DIR" "$SHARE_DIR" || die "cannot replace existing files"
+  mv "$PREFIX/libexec/opencode-termux.rollback" "$LIBEXEC_DIR" || die "cannot restore libexec"
   cp -a "$BACKUP_DIR/share/opencode-termux" "$SHARE_DIR" || die "cannot restore share files"
   for name in opencode opencode-termux; do
     cp "$BACKUP_DIR/bin/$name" "$BINDIR/.$name.new" || die "cannot restore $name"
@@ -211,17 +277,60 @@ cmd_doctor() {
   failures=0
   fail() { say "FAIL: $*"; failures=$((failures + 1)); }
   ok() { say "ok:   $*"; }
-  say "opencode-termux $(current_version) ($(uname -m), prefix $PREFIX)"
-  if [ -f "$SHARE_DIR/FILES.sha256" ] && ( cd "$PREFIX" && sha256sum -c share/opencode-termux/FILES.sha256 >/dev/null 2>&1 ); then
+  cv=$(current_version)
+  upstream="${cv%-termux.*}"
+  say "opencode-termux $cv ($(uname -m), prefix $PREFIX)"
+  for tool in sha256sum awk sed head tr mktemp wc tar df; do
+    if ! have "$tool"; then fail "missing required tool: $tool (pkg install coreutils gawk tar)"; fi
+  done
+  if ! have curl && ! have wget; then fail "curl or wget is missing (pkg install curl)"; fi
+  if ! have sha256sum; then
+    fail "cannot verify installed files: sha256sum is missing (pkg install coreutils)"
+  elif [ -f "$SHARE_DIR/FILES.sha256" ] && ( cd "$PREFIX" && sha256sum -c share/opencode-termux/FILES.sha256 >/dev/null 2>&1 ); then
     ok "installed files match their checksums"
   else
     fail "installed files are missing or do not match share/opencode-termux/FILES.sha256 (reinstall with: opencode-termux update --force)"
   fi
   if [ -x "$LIBEXEC_DIR/opencode.bin" ]; then ok "opencode.bin is executable"; else fail "libexec/opencode-termux/opencode.bin is missing"; fi
   if [ -f "$LIBEXEC_DIR/libtagfix.so" ]; then ok "libtagfix.so present"; else fail "libexec/opencode-termux/libtagfix.so is missing"; fi
+  case "$(uname -m)" in
+    aarch64|arm64) inst_arch=aarch64 ;;
+    x86_64|amd64) inst_arch=x86_64 ;;
+    *) inst_arch=$(uname -m) ;;
+  esac
+  if [ -f "$SHARE_DIR/manifest.json" ] && grep -q "\"arch\": \"$inst_arch\"" "$SHARE_DIR/manifest.json"; then
+    ok "installation architecture matches $(uname -m) ($inst_arch)"
+  else
+    fail "manifest.json architecture does not match $(uname -m) ($inst_arch); reinstall with the kit/tarball for this device"
+  fi
   if have rg; then ok "ripgrep found at $(command -v rg)"; else fail "ripgrep (rg) is not installed; run: pkg install ripgrep"; fi
   if [ -f "$PREFIX/lib/libc++_shared.so" ]; then ok "libc++_shared.so present"; else fail "libc++ is not installed; run: pkg install libc++"; fi
   if [ -d "${TMPDIR:-$PREFIX/tmp}" ] && [ -w "${TMPDIR:-$PREFIX/tmp}" ]; then ok "TMPDIR is writable (${TMPDIR:-$PREFIX/tmp})"; else fail "TMPDIR is not writable; run: mkdir -p \${TMPDIR:-$PREFIX/tmp}"; fi
+  sockdir="${OPENCODE_PTY_SOCKET_DIR:-${TMPDIR:-$PREFIX/tmp}}"
+  socklen=$(printf '%s' "$sockdir" | wc -c | tr -d ' ')
+  case "$sockdir" in
+    /*)
+      if [ "$socklen" -le 45 ]; then
+        ok "PTY socket directory is absolute and short ($sockdir)"
+      else
+        fail "PTY socket directory '$sockdir' is too long for Android's 108-byte Unix socket limit (${socklen} > 45 chars); export a short OPENCODE_PTY_SOCKET_DIR such as /data/data/com.termux/files/usr/tmp"
+      fi
+      ;;
+    *) fail "PTY socket directory '$sockdir' must be an absolute path (set OPENCODE_PTY_SOCKET_DIR or TMPDIR)" ;;
+  esac
+  if [ "${OPENCODE_TERMUX_TEST_MODE:-0}" = "1" ]; then
+    ok "launcher smoke test skipped (OPENCODE_TERMUX_TEST_MODE=1)"
+  elif [ ! -x "$BINDIR/opencode" ]; then
+    fail "launcher $BINDIR/opencode is missing or not executable"
+  else
+    out=$("$BINDIR/opencode" --version 2>&1)
+    rc=$?
+    if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qF "$upstream"; then
+      ok "launcher smoke test: $out"
+    else
+      fail "launcher smoke test failed (exit $rc): $out"
+    fi
+  fi
   if [ "$failures" -eq 0 ]; then say "doctor: all checks passed"; return 0; fi
   say "doctor: $failures check(s) failed"
   return 1
@@ -229,9 +338,21 @@ cmd_doctor() {
 
 cmd_uninstall() {
   purge=0
-  if [ "${1:-}" = "--purge" ]; then purge=1; fi
-  rm -f "$BINDIR/opencode" "$BINDIR/opencode-termux"
-  rm -rf "$LIBEXEC_DIR" "$BACKUP_DIR" "$SHARE_DIR"
+  dry=0
+  for arg in "$@"; do
+    case "$arg" in
+      --purge) purge=1 ;;
+      --dry-run) dry=1 ;;
+      --force|-f) ;;
+      *) die "unknown uninstall option '$arg' (usage: opencode-termux uninstall [--dry-run] [--purge])" ;;
+    esac
+  done
+  if [ "$dry" = "1" ]; then
+    say "Would remove $BINDIR/opencode, $BINDIR/opencode-termux, $LIBEXEC_DIR, $BACKUP_DIR and $SHARE_DIR$( [ "$purge" = "1" ] && printf ' plus OpenCode config, sessions and cache under XDG directories' )."
+    return 0
+  fi
+  rm -f "$BINDIR/opencode" "$BINDIR/opencode-termux" || die "cannot remove launchers"
+  rm -rf "$LIBEXEC_DIR" "$BACKUP_DIR" "$SHARE_DIR" || die "cannot remove installed files"
   if [ "$purge" = "1" ]; then
     rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" "${XDG_DATA_HOME:-$HOME/.local/share}/opencode" \
            "${XDG_STATE_HOME:-$HOME/.local/state}/opencode" "${XDG_CACHE_HOME:-$HOME/.cache}/opencode"
@@ -242,7 +363,8 @@ cmd_uninstall() {
 }
 
 cmd_version() {
-  say "opencode-termux $(current_version) (OpenCode $UPSTREAM_VERSION, $(arch_name))"
+  cv=$(current_version)
+  say "opencode-termux $cv (OpenCode ${cv%-termux.*}, $(arch_name))"
 }
 
 cmd_help() {
@@ -252,11 +374,12 @@ opencode-termux - native OpenCode for Termux
 Usage: opencode-termux <command> [options]
 
 Commands:
-  update [--version VERSION] [--force]   Download, verify and install the latest release
-  rollback                               Restore the previous installed version
-  doctor                                 Check the installation and Termux dependencies
+  update [VERSION | --version VERSION] [--method METHOD] [--force]
+                                         Download, verify and install a release (default: latest)
+  rollback                               Restore the previous installed version (verified backup)
+  doctor                                 Check the installation, architecture and Termux dependencies
   version                                Show the installed version
-  uninstall [--purge]                    Remove opencode-termux (--purge also removes config/sessions)
+  uninstall [--dry-run] [--purge]        Remove opencode-termux (--purge also removes config/sessions)
   help                                   Show this help
 
 Environment:

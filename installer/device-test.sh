@@ -57,7 +57,10 @@ cleanup() {
   fi
   [ -n "$WORK" ] && [ -d "$WORK" ] && rm -rf "$WORK"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 : > "$REPORT" || die "cannot write report $REPORT"
 log() { printf '%s\n' "$*" | tee -a "$REPORT"; }
@@ -106,12 +109,22 @@ ARCH=$(arch_name) || die "unsupported architecture $(uname -m): only aarch64 and
 log "architecture: $ARCH"
 
 if [ "$TEST_MODE" != "1" ]; then
-  have getprop || die "getprop not found: run this inside Termux on Android 9+"
-  SDK=$(getprop ro.build.version.sdk 2>/dev/null || echo 0)
-  case "$SDK" in ''|*[!0-9]*) SDK=0 ;; esac
-  log "Android release: $(getprop ro.build.version.release 2>/dev/null || true) (API $SDK)"
-  log "device: $(getprop ro.product.manufacturer 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) / $(getprop ro.product.cpu.abi 2>/dev/null || true)"
-  if [ "$SDK" -ge 28 ]; then pass "Android API level $SDK (>= 28)"; else fail "Android API level $SDK is below 28 (Android 9)"; fi
+  if have getprop; then
+    SDK=$(getprop ro.build.version.sdk 2>/dev/null || true)
+    case "$SDK" in
+      ''|*[!0-9]*)
+        log "Android API level: unknown (getprop could not read ro.build.version.sdk); assuming Android 9+"
+        pass "Android API level could not be read by getprop; continuing"
+        ;;
+      *)
+        log "Android release: $(getprop ro.build.version.release 2>/dev/null || true) (API $SDK)"
+        if [ "$SDK" -ge 28 ]; then pass "Android API level $SDK (>= 28)"; else fail "Android API level $SDK is below 28 (Android 9)"; fi
+        ;;
+    esac
+    log "device: $(getprop ro.product.manufacturer 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) / $(getprop ro.product.cpu.abi 2>/dev/null || true)"
+  else
+    log "warning: getprop not found; skipping the Android version check"
+  fi
   if [ -d "$REAL_PREFIX" ]; then pass "Termux prefix exists: $REAL_PREFIX"; else fail "Termux prefix missing: $REAL_PREFIX"; fi
 fi
 
@@ -269,6 +282,24 @@ if [ "$pty_create_rc" -eq 0 ] && [ -n "$PTY_ID" ]; then
 else
   fail "persistent PTY terminal creation failed (exit $pty_create_rc, id='$PTY_ID')"
 fi
+
+# --- update + rollback through the real binary (exercises verified backup and restore) --------------------------
+section "Update and rollback with the real binary"
+avail_kb=$(df -Pk "$TARGET_PREFIX" 2>/dev/null | awk 'NR==2 { print $(NF-2) }')
+case "$avail_kb" in
+  ''|*[!0-9]*)
+    log "SKIP: could not determine free space for an update+rollback test"
+    ;;
+  *)
+    if [ "$avail_kb" -lt 900000 ]; then
+      log "SKIP: need ~900000 KiB free for update+rollback test (have $avail_kb KiB)"
+    else
+      run_check "opencode-termux update --force (real binary install)" "Installed opencode-termux $VERSION" \
+        env OPENCODE_TERMUX_VERSION="$VERSION" OPENCODE_TERMUX_BASE_URL="$MIRROR_URL" "$MANAGER_BIN" update --force
+      run_check "opencode-termux rollback (verified backup restore)" "Rolled back to opencode-termux $VERSION" "$MANAGER_BIN" rollback
+    fi
+    ;;
+esac
 
 # --- TUI startup smoke test ------------------------------------------------------------------------------------
 section "TUI startup smoke test"

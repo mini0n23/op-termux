@@ -20,7 +20,7 @@ fi
 # Upgrades and uninstalls are owned by opencode-termux: it fetches checksum-verified release artifacts built from
 # pinned upstream sources. Upstream's own self-updater cannot run on Android and would pull glibc binaries.
 case "${1:-}" in
-  upgrade)
+  upgrade|update)
     shift
     exec sh "$BINDIR/opencode-termux" update "$@"
     ;;
@@ -35,9 +35,20 @@ esac
 if [ -z "${TMPDIR:-}" ]; then
   TMPDIR="$PREFIX/tmp"
 fi
+case "$TMPDIR" in /*) ;; *) TMPDIR="$PREFIX/tmp" ;; esac
 [ -d "$TMPDIR" ] || mkdir -p "$TMPDIR" 2>/dev/null || true
 export TMPDIR
-export OPENCODE_PTY_SOCKET_DIR="${OPENCODE_PTY_SOCKET_DIR:-$TMPDIR}"
+
+: "${OPENCODE_PTY_SOCKET_DIR:=}"
+if [ -z "$OPENCODE_PTY_SOCKET_DIR" ]; then
+  SOCKDIR="$TMPDIR"
+  # opencode-pty appends /opencode-pty-<uid>/<32 hex>.sock (~57 bytes for a 5-digit uid). Keep the socket directory
+  # at <= 45 characters so the full path fits Android's 108-byte sun_path limit; fall back to Termux's short tmp.
+  if [ "${#SOCKDIR}" -gt 45 ] && [ -d /data/data/com.termux/files/usr/tmp ] && [ -w /data/data/com.termux/files/usr/tmp ]; then
+    SOCKDIR=/data/data/com.termux/files/usr/tmp
+  fi
+  export OPENCODE_PTY_SOCKET_DIR="$SOCKDIR"
+fi
 
 # @parcel/watcher's Android binding links against libc++_shared.so, which Termux ships in $PREFIX/lib.
 export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

@@ -39,10 +39,15 @@ BASE_URL="${OPENCODE_TERMUX_BASE_URL:-https://github.com/$REPO/releases/download
 TEST_MODE="${OPENCODE_TERMUX_TEST_MODE:-0}"
 
 if [ "$TEST_MODE" != "1" ]; then
-  command -v getprop >/dev/null 2>&1 || die "this installer is for Termux on Android (getprop not found)"
-  sdk=$(getprop ro.build.version.sdk 2>/dev/null || echo 0)
-  case "$sdk" in ''|*[!0-9]*) sdk=0 ;; esac
-  [ "$sdk" -ge 28 ] || die "Android 9 (API 28) or newer is required (found API $sdk)"
+  if command -v getprop >/dev/null 2>&1; then
+    sdk=$(getprop ro.build.version.sdk 2>/dev/null || true)
+    case "$sdk" in
+      ''|*[!0-9]*) say "Warning: could not read the Android API level via getprop; assuming Android 9+ and continuing." ;;
+      *) [ "$sdk" -ge 28 ] || die "Android 9 (API 28) or newer is required (found API $sdk)" ;;
+    esac
+  else
+    say "Warning: getprop not found; skipping the Android version check."
+  fi
   [ -d "$PREFIX" ] || die "Termux prefix $PREFIX does not exist; run this inside Termux"
 fi
 
@@ -55,6 +60,9 @@ esac
 have curl || have wget || die "curl or wget is required (run: pkg install curl)"
 have sha256sum || die "sha256sum is required (run: pkg install coreutils)"
 have tar || die "tar is required (run: pkg install tar)"
+for tool in awk sed head tr mktemp df; do
+  have "$tool" || die "$tool is required (run: pkg install coreutils gawk tar)"
+done
 
 # Termux runtime dependencies: ripgrep (file search), libc++ (needed by @parcel/watcher's Android binding), CA certs.
 if [ "$TEST_MODE" != "1" ] && have pkg; then
@@ -65,7 +73,8 @@ if [ "$TEST_MODE" != "1" ] && have pkg; then
   if [ -n "$missing" ]; then
     say "Installing Termux dependencies:$missing"
     # shellcheck disable=SC2086 # $missing is an intentional space-separated package list
-    pkg install -y $missing
+    DEBIAN_FRONTEND=noninteractive pkg install -y $missing </dev/null \
+      || die "pkg install -y$missing failed; run 'pkg install$missing' manually and re-run the installer"
   fi
 fi
 
@@ -92,9 +101,26 @@ if [ "$VERSION" = "latest" ]; then
 fi
 VERSION="${VERSION#v}"
 
-WORK=$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/opencode-termux-install.XXXXXX")
-cleanup() { rm -rf "$WORK"; }
-trap cleanup EXIT HUP INT TERM
+if [ "$TEST_MODE" != "1" ]; then
+  avail_kb=$(df -Pk "$PREFIX" 2>/dev/null | awk 'NR==2 { print $(NF-2) }')
+  case "$avail_kb" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$avail_kb" -lt 600000 ]; then
+        die "not enough free space under $PREFIX: ${avail_kb} KiB available, at least 600000 KiB (~586 MiB) is needed for a fresh install; free some space and retry"
+      fi
+      ;;
+  esac
+fi
+
+TMPROOT="${TMPDIR:-$PREFIX/tmp}"
+[ -d "$TMPROOT" ] || mkdir -p "$TMPROOT" 2>/dev/null || true
+WORK=$(mktemp -d "$TMPROOT/opencode-termux-install.XXXXXX") || die "cannot create a temporary directory in $TMPROOT"
+cleanup() { [ -n "$WORK" ] && [ -d "$WORK" ] && rm -rf "$WORK"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 artifact="opencode-termux-$VERSION-$ARCH.tar.gz"
 url="$BASE_URL/v$VERSION"
@@ -108,7 +134,7 @@ actual=$(sha256sum "$WORK/$artifact" | awk '{ print $1 }')
 say "Checksum OK ($actual)"
 
 stage="$WORK/stage"
-mkdir -p "$stage"
+mkdir -p "$stage" || die "cannot create extraction directory"
 tar -xzf "$WORK/$artifact" -C "$stage" || die "failed to extract $artifact"
 for required in bin/opencode bin/opencode-termux libexec/opencode-termux/opencode.bin libexec/opencode-termux/libtagfix.so share/opencode-termux/VERSION share/opencode-termux/FILES.sha256; do
   [ -e "$stage/$required" ] || die "artifact is missing $required"
@@ -132,13 +158,20 @@ if [ "${OPENCODE_TERMUX_SKIP_SMOKE:-0}" != "1" ]; then
   say "Smoke test OK: $smoke"
 fi
 
-mkdir -p "$PREFIX/libexec" "$PREFIX/share" "$PREFIX/bin"
-rm -rf "$PREFIX/libexec/opencode-termux" "$PREFIX/share/opencode-termux"
-cp -a "$stage/libexec/opencode-termux" "$PREFIX/libexec/opencode-termux"
-cp -a "$stage/share/opencode-termux" "$PREFIX/share/opencode-termux"
-cp "$stage/bin/opencode" "$PREFIX/bin/opencode"
-cp "$stage/bin/opencode-termux" "$PREFIX/bin/opencode-termux"
-chmod 755 "$PREFIX/bin/opencode" "$PREFIX/bin/opencode-termux" "$PREFIX/libexec/opencode-termux/opencode.bin"
+mkdir -p "$PREFIX/libexec" "$PREFIX/share" "$PREFIX/bin" || die "cannot create install directories under $PREFIX"
+rm -rf "$PREFIX/libexec/opencode-termux.new" "$PREFIX/share/opencode-termux.new"
+cp -a "$stage/libexec/opencode-termux" "$PREFIX/libexec/opencode-termux.new" || die "cannot stage libexec files (free disk space and retry)"
+cp -a "$stage/share/opencode-termux" "$PREFIX/share/opencode-termux.new" || die "cannot stage share files (free disk space and retry)"
+# install.sh is the fresh-install path: a rollback backup from an earlier update would be stale after this install.
+rm -rf "$PREFIX/libexec/opencode-termux-backup" || die "cannot remove stale rollback backup"
+rm -rf "$PREFIX/libexec/opencode-termux" "$PREFIX/share/opencode-termux" || die "cannot replace existing files"
+mv "$PREFIX/libexec/opencode-termux.new" "$PREFIX/libexec/opencode-termux" || die "cannot install libexec files"
+mv "$PREFIX/share/opencode-termux.new" "$PREFIX/share/opencode-termux" || die "cannot install share files"
+for name in opencode opencode-termux; do
+  cp "$stage/bin/$name" "$PREFIX/bin/.$name.new" || die "cannot stage $name"
+  chmod 755 "$PREFIX/bin/.$name.new" || die "cannot make $name executable"
+  mv -f "$PREFIX/bin/.$name.new" "$PREFIX/bin/$name" || die "cannot install $name"
+done
 say "Installed opencode-termux $VERSION ($ARCH) into $PREFIX"
 if [ "$TEST_MODE" != "1" ]; then
   say "Run 'opencode' to start, or 'opencode-termux doctor' to check the installation."

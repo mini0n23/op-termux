@@ -10,8 +10,11 @@ from least to most visible:
 | **C. Draft release (`publish=true`, `draft=true`)** | A draft release visible to repo writers only; not on the public releases page | Final review of release notes/assets before pressing Publish |
 
 > The kit is architecture-specific: in Termux run `uname -m` — `aarch64` uses the `aarch64` kit, `x86_64` uses the
-> `x86_64` kit. The default test install goes to an **isolated prefix** (`$HOME/.opencode-termux-test/prefix`) and
-> does not touch an existing Termux/OpenCode setup. `--real-prefix` tests installing into `$PREFIX` itself.
+> `x86_64` kit. The default test install goes to an **isolated prefix** (`$HOME/.opencode-termux-test/prefix`) with
+> isolated `HOME`/XDG/database, so an existing OpenCode setup is untouched. If `ripgrep`, `libc++` or
+> `ca-certificates` are missing from Termux, the bundled installer still runs `pkg install` into Termux as usual.
+> Allow **~1 GB free** for the kit, its extraction, the isolated install and the update/rollback test. `--real-prefix`
+> tests installing into `$PREFIX` itself.
 
 ## A. Local device-test kit (no GitHub, nothing published)
 
@@ -79,10 +82,14 @@ sh device-test.sh
    removes it and shuts the daemon down. No model/API key, no provider network call; the isolated mode redirects
    `HOME`, `XDG_*`, `OPENCODE_TEST_HOME` and `OPENCODE_DB` under `~/.opencode-termux-test/` (the PTY socket directory
    stays in Termux's short `$PREFIX/tmp` to respect Android's 108-byte `sun_path` limit).
-5. **TUI under a PTY** — runs `opencode` inside `script` for 15 seconds with `timeout`, confirms the process stays
+5. **Update + rollback with the real binary** — when at least ~900 MB is free, runs
+   `opencode-termux update --force` against the local kit mirror (checksums, real `--version` smoke test, verified
+   backup, install) and then `opencode-termux rollback` (backup checksum verification and restore). Skipped with a
+   note if free space is lower.
+6. **TUI under a PTY** — runs `opencode` inside `script` for 15 seconds with `timeout`, confirms the process stays
    alive and renders output with no crash/loader errors. (Skip with `--skip-tui`; if `script`/`timeout` are missing,
    install with `pkg install -y util-linux coreutils` or test manually by running the printed binary path.)
-6. **Cleanup + log tail** — stops any background service this test started, prints the application log tail and a
+7. **Cleanup + log tail** — stops any background service this test started, prints the application log tail and a
    final summary.
 
 Output: exit code 0 only if every check passed, and a report file at:

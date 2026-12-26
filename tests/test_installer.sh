@@ -128,13 +128,31 @@ EOF
 FAKE_VERSION="2.6.7-termux.99"
 make_fake_release "$FAKE_VERSION" "$WORK/fake"
 
-echo "-- update to synthetic release $FAKE_VERSION --"
-OPENCODE_TERMUX_SKIP_SMOKE="$SKIP_SMOKE" bash "$PREFIX_DIR/bin/opencode-termux" update --version "$FAKE_VERSION"
+echo "-- update to synthetic release $FAKE_VERSION (positional target argument) --"
+OPENCODE_TERMUX_SKIP_SMOKE="$SKIP_SMOKE" bash "$PREFIX_DIR/bin/opencode-termux" update "$FAKE_VERSION"
 grep -q "^$FAKE_VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
 test -f "$PREFIX_DIR/libexec/opencode-termux-backup/VERSION"
 grep -q "^$VERSION$" "$PREFIX_DIR/libexec/opencode-termux-backup/VERSION"
 # Re-running without --force must be a no-op.
 OPENCODE_TERMUX_SKIP_SMOKE="$SKIP_SMOKE" bash "$PREFIX_DIR/bin/opencode-termux" update --version "$FAKE_VERSION" | grep -q "already installed"
+
+echo "-- rollback refuses a corrupted backup and leaves the install intact --"
+cp -a "$PREFIX_DIR/libexec/opencode-termux-backup" "$WORK/backup-good"
+printf 'corrupt' >> "$PREFIX_DIR/libexec/opencode-termux-backup/libexec/opencode-termux/opencode.bin"
+if bash "$PREFIX_DIR/bin/opencode-termux" rollback >"$WORK/rollback-corrupt.log" 2>&1; then
+  echo "rollback accepted a corrupted backup!" >&2; exit 1
+fi
+grep -q "backup failed checksum verification" "$WORK/rollback-corrupt.log" || { cat "$WORK/rollback-corrupt.log" >&2; exit 1; }
+grep -q "^$FAKE_VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
+test -f "$PREFIX_DIR/libexec/opencode-termux/opencode.bin"
+rm -rf "$PREFIX_DIR/libexec/opencode-termux-backup"
+cp -a "$WORK/backup-good" "$PREFIX_DIR/libexec/opencode-termux-backup"
+
+echo "-- uninstall --dry-run changes nothing --"
+DRY_OUT=$(bash "$PREFIX_DIR/bin/opencode-termux" uninstall --dry-run)
+printf '%s\n' "$DRY_OUT" | grep -q "Would remove"
+test -f "$PREFIX_DIR/bin/opencode-termux"
+grep -q "^$FAKE_VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
 
 if [ "$RUN_SMOKE_TESTS" = 1 ]; then
   echo "-- smoke test rejects a release whose binary prints the wrong version --"
@@ -163,11 +181,13 @@ test ! -d "$PREFIX_DIR/libexec/opencode-termux-backup"
 (cd "$PREFIX_DIR" && sha256sum -c share/opencode-termux/FILES.sha256 >/dev/null)
 
 if [ "$RUN_SMOKE_TESTS" = 1 ]; then
-  echo "-- launcher routes 'opencode upgrade' to the verified updater --"
-  OPENCODE_TERMUX_SKIP_SMOKE=0 bash "$PREFIX_DIR/bin/opencode" upgrade --version "$FAKE_VERSION" >/dev/null
-  grep -q "^$FAKE_VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
-  bash "$PREFIX_DIR/bin/opencode-termux" rollback >/dev/null
-  grep -q "^$VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
+  echo "-- launcher routes 'opencode upgrade' and 'opencode update' to the verified updater --"
+  for subcommand in upgrade update; do
+    OPENCODE_TERMUX_SKIP_SMOKE=0 bash "$PREFIX_DIR/bin/opencode" "$subcommand" --version "$FAKE_VERSION" >/dev/null
+    grep -q "^$FAKE_VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
+    bash "$PREFIX_DIR/bin/opencode-termux" rollback >/dev/null
+    grep -q "^$VERSION$" "$PREFIX_DIR/share/opencode-termux/VERSION"
+  done
 fi
 
 echo "-- uninstall keeps user data --"
