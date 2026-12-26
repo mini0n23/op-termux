@@ -77,7 +77,8 @@ sh device-test.sh
    creates a real terminal through the embedded `opencode-pty` daemon
    (`POST /api/experimental/session/ses_devicetest/terminal`), polls its snapshot until `DEVICE_TEST_PTY_OK` appears,
    removes it and shuts the daemon down. No model/API key, no provider network call; the isolated mode redirects
-   `HOME`, `XDG_*`, `OPENCODE_TEST_HOME` and `OPENCODE_DB` under `~/.opencode-termux-test/`.
+   `HOME`, `XDG_*`, `OPENCODE_TEST_HOME` and `OPENCODE_DB` under `~/.opencode-termux-test/` (the PTY socket directory
+   stays in Termux's short `$PREFIX/tmp` to respect Android's 108-byte `sun_path` limit).
 5. **TUI under a PTY** — runs `opencode` inside `script` for 15 seconds with `timeout`, confirms the process stays
    alive and renders output with no crash/loader errors. (Skip with `--skip-tui`; if `script`/`timeout` are missing,
    install with `pkg install -y util-linux coreutils` or test manually by running the printed binary path.)

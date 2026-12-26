@@ -152,6 +152,10 @@ if [ "$MODE" = "isolated" ]; then
   export OPENCODE_TEST_HOME="$HOME"
   export OPENCODE_DB="$XDG_DATA_HOME/opencode/opencode.db"
   export OPENCODE_DISABLE_MODELS_FETCH=1
+  # Android's Unix socket path limit is 108 bytes: keep the PTY socket directory at Termux's short prefix tmp rather
+  # than under the longer isolated HOME.
+  [ -d "$REAL_PREFIX/tmp" ] || mkdir -p "$REAL_PREFIX/tmp" 2>/dev/null || true
+  export OPENCODE_PTY_SOCKET_DIR="$REAL_PREFIX/tmp"
   mkdir -p "$TEST_PREFIX/lib" "$TEST_PREFIX/etc/tls" "$TMPDIR" \
            "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" || die "cannot create $TEST_ROOT"
   # Seed known-good files from the real Termux prefix so the installer does not reinstall existing dependencies.

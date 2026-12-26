@@ -327,8 +327,8 @@ local release artifacts (repo baked as local/opencode-termux; rebuilt fresh from
   release.json                                   415 bytes         sha256 81c5e78b196b672aab5f5a84a16f3e121107209fbc9f4860025cef56c3789c8d
   SHA256SUMS                                     383 bytes         sha256 ae9cf117b1a90819127c242121ce46502792ebd4432c3af4e98b5678c23c23cf
 device-test kits (for pre-publish checks on a real phone; also uploaded by the build workflow):
-  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,062,597 bytes  sha256 628da7115fd7c303a43c7edcd093850de3728722869407d27f74cbae74d9f48e
-  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,696,763 bytes  sha256 b7f8f5291330431c4ebedef5b11c010326ba00cb73165f9bbc03059c8412f973
+  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,062,757 bytes  sha256 d7eab09904e59828a1a8efe8cba77b19153949961b610c47db6a978692c6ff43
+  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,696,919 bytes  sha256 1b2a73e68cc156bbbb53d25009fe052037687f789d0902a94650fec005216b09
 ```
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and
