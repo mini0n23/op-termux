@@ -1,0 +1,13 @@
+# Build tools, caches and source checkouts
+.tools/
+.work/
+
+# Build and release outputs
+dist/
+
+# Upstream OpenCode checkout (recreated by scripts/prepare_sources.py)
+upstream/
+
+# Python
+__pycache__/
+*.pyc

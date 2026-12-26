@@ -1,0 +1,242 @@
+diff --git a/packages/native/build.zig b/packages/native/build.zig
+index 46632f5..3d6de39 100644
+--- a/packages/native/build.zig
++++ b/packages/native/build.zig
+@@ -4,6 +4,92 @@ const builtin = @import("builtin");
+ // build.zig.zon's minimum_zig_version names the one Zig version this package builds with. CI's setup-zig reads it too.
+ const ZIG_VERSION = std.SemanticVersion.parse(@import("build.zig.zon").minimum_zig_version) catch unreachable;
+ 
++// OpenCode Termux: Android (bionic) cross-compilation. Zig does not bundle bionic, so Android targets take the NDK
++// sysroot through `--libc` and the NDK's C/C++ headers. Upstream OpenTUI only targets glibc, musl, macOS and Windows.
++const ANDROID_API = "28";
++var android_ndk: ?[]const u8 = null;
++
++const AndroidSdk = struct {
++    include: []const u8,
++    arch_include: []const u8,
++    cxx_include: []const u8,
++    lib_dir: []const u8,
++    libs_root: []const u8,
++    libc_file: std.Build.LazyPath,
++    cflags: []const []const u8,
++};
++var android_sdk: ?AndroidSdk = null;
++
++fn isAndroid(target: std.Build.ResolvedTarget) bool {
++    return target.result.abi.isAndroid();
++}
++
++fn setupAndroidSdk(b: *std.Build, target: std.Build.ResolvedTarget) void {
++    if (android_sdk != null) return;
++    const ndk = android_ndk orelse {
++        std.debug.print("error: -Dandroid-ndk=<NDK root> is required to build for Android\n", .{});
++        std.process.exit(1);
++    };
++    const host = switch (builtin.os.tag) {
++        .windows => "windows-x86_64",
++        .macos => "darwin-x86_64",
++        .linux => if (builtin.cpu.arch == .aarch64) "linux-aarch64" else "linux-x86_64",
++        else => {
++            std.debug.print("error: unsupported Android NDK host OS\n", .{});
++            std.process.exit(1);
++        },
++    };
++    const triple = switch (target.result.cpu.arch) {
++        .aarch64 => "aarch64-linux-android",
++        .x86_64 => "x86_64-linux-android",
++        else => {
++            std.debug.print("error: unsupported Android architecture\n", .{});
++            std.process.exit(1);
++        },
++    };
++    const sysroot = b.fmt("{s}/toolchains/llvm/prebuilt/{s}/sysroot/usr", .{ ndk, host });
++    const lib_dir = b.fmt("{s}/lib/{s}/{s}", .{ sysroot, triple, ANDROID_API });
++    const libc_contents = b.fmt(
++        "include_dir={s}/include\nsys_include_dir={s}/include/{s}\ncrt_dir={s}\nmsvc_lib_dir=\nkernel32_lib_dir=\ncc_dir={s}\ndarwin_sdk_dir=\n",
++        .{ sysroot, sysroot, triple, lib_dir, lib_dir },
++    );
++    const cflags = b.allocator.alloc([]const u8, 2) catch @panic("OOM");
++    cflags[0] = b.fmt("-D__ANDROID_MIN_SDK_VERSION__={s}", .{ANDROID_API});
++    cflags[1] = b.fmt("-D__ANDROID_API__={s}", .{ANDROID_API});
++    android_sdk = .{
++        .include = b.fmt("{s}/include", .{sysroot}),
++        .arch_include = b.fmt("{s}/include/{s}", .{ sysroot, triple }),
++        .cxx_include = b.fmt("{s}/include/c++/v1", .{sysroot}),
++        .lib_dir = lib_dir,
++        .libs_root = b.fmt("{s}/lib/{s}", .{ sysroot, triple }),
++        .libc_file = b.addWriteFiles().add("bionic-libc.txt", libc_contents),
++        .cflags = cflags,
++    };
++}
++
++fn addTranslateC(
++    b: *std.Build,
++    root_source_file: std.Build.LazyPath,
++    target: std.Build.ResolvedTarget,
++    optimize: std.lang.Optimize,
++) *std.Build.Step.TranslateC {
++    const android = isAndroid(target);
++    const translate = b.addTranslateC(.{
++        .root_source_file = root_source_file,
++        .target = target,
++        .optimize = optimize,
++        // translate-c on Android reads the NDK's bionic headers directly; it must not ask Zig for a bundled libc.
++        .link_libc = !android,
++    });
++    if (android) {
++        const sdk = android_sdk.?;
++        translate.addSystemIncludePath(.{ .cwd_relative = sdk.include });
++        translate.addSystemIncludePath(.{ .cwd_relative = sdk.arch_include });
++        translate.addCFlags(sdk.cflags);
++    }
++    return translate;
++}
++
+ const SupportedTarget = struct {
+     zig_target: []const u8,
+     output_name: []const u8,
+@@ -16,6 +102,9 @@ const SUPPORTED_TARGETS = [_]SupportedTarget{
+     .{ .zig_target = "aarch64-linux-gnu.2.17", .output_name = "aarch64-linux", .description = "Linux aarch64" },
+     .{ .zig_target = "x86_64-linux-musl", .output_name = "x86_64-linux-musl", .description = "Linux x86_64 (musl)" },
+     .{ .zig_target = "aarch64-linux-musl", .output_name = "aarch64-linux-musl", .description = "Linux aarch64 (musl)" },
++    // OpenCode Termux: native Android (bionic) targets.
++    .{ .zig_target = "aarch64-linux-android.28", .output_name = "aarch64-linux-android", .description = "Android aarch64 (bionic, API 28)" },
++    .{ .zig_target = "x86_64-linux-android.28", .output_name = "x86_64-linux-android", .description = "Android x86_64 (bionic, API 28)" },
+     .{ .zig_target = "x86_64-macos.13.0", .output_name = "x86_64-macos", .description = "macOS x86_64 (Intel)" },
+     .{ .zig_target = "aarch64-macos.13.0", .output_name = "aarch64-macos", .description = "macOS aarch64 (Apple Silicon)" },
+     .{ .zig_target = "x86_64-windows-gnu", .output_name = "x86_64-windows", .description = "Windows x86_64" },
+@@ -450,9 +539,15 @@ fn addNativeAudioDependencies(
+     switch (target.result.os.tag) {
+         .macos => addMacOSSystemLibraries(b, module, macos_sdk_path.?),
+         .linux => {
+-            module.linkSystemLibrary("dl", .{});
+-            module.linkSystemLibrary("pthread", .{});
+-            module.linkSystemLibrary("m", .{});
++            if (isAndroid(target)) {
++                // Bionic has no libpthread; pthread symbols live in libc.
++                module.linkSystemLibrary("dl", .{});
++                module.linkSystemLibrary("m", .{});
++            } else {
++                module.linkSystemLibrary("dl", .{});
++                module.linkSystemLibrary("pthread", .{});
++                module.linkSystemLibrary("m", .{});
++            }
+         },
+         else => {},
+     }
+@@ -465,9 +560,13 @@ fn addYogaDependencies(b: *std.Build, module: *std.Build.Module, test_allocator:
+     // Zig 0.17's macOS math.h includes float.h for INFINITY and NAN alone, and
+     // libc++'s float.h then skips the full include, so Yoga's FLT_MAX is missing.
+     if (module.resolved_target.?.result.os.tag == .macos) flags = appendCFlags(b, flags, &.{"-DFLT_MAX=__FLT_MAX__"});
++    if (module.resolved_target.?.result.abi.isAndroid()) flags = appendCFlags(b, flags, android_sdk.?.cflags);
+ 
+     module.link_libcpp = true;
+     module.addIncludePath(yoga_dep.path(""));
++    if (module.resolved_target.?.result.abi.isAndroid()) {
++        module.addSystemIncludePath(.{ .cwd_relative = android_sdk.?.cxx_include });
++    }
+     module.addCSourceFiles(.{
+         .root = yoga_dep.path(""),
+         .files = &YOGA_CXX_SOURCES,
+@@ -495,20 +594,12 @@ fn addTranslatedCImports(
+     optimize: std.lang.Optimize,
+     target: std.Build.ResolvedTarget,
+ ) void {
+-    const miniaudio_translate = b.addTranslateC(.{
+-        .root_source_file = b.path("src/vendor/miniaudio/miniaudio.h"),
+-        .target = target,
+-        .optimize = optimize,
+-    });
++    const miniaudio_translate = addTranslateC(b, b.path("src/vendor/miniaudio/miniaudio.h"), target, optimize);
+     miniaudio_translate.addIncludePath(b.path("src"));
+     module.addImport("miniaudio", miniaudio_translate.createModule());
+ 
+     const yoga_dep = b.dependency("yoga", .{});
+-    const yoga_translate = b.addTranslateC(.{
+-        .root_source_file = b.path("src/yoga-bridge.h"),
+-        .target = target,
+-        .optimize = optimize,
+-    });
++    const yoga_translate = addTranslateC(b, b.path("src/yoga-bridge.h"), target, optimize);
+     yoga_translate.addIncludePath(yoga_dep.path(""));
+     module.addImport("yoga", yoga_translate.createModule());
+     addContextABIHeader(b, module, optimize, target);
+@@ -520,11 +611,7 @@ fn addContextABIHeader(
+     optimize: std.lang.Optimize,
+     target: std.Build.ResolvedTarget,
+ ) void {
+-    const header = b.addTranslateC(.{
+-        .root_source_file = b.path("include/opentui.h"),
+-        .target = target,
+-        .optimize = optimize,
+-    });
++    const header = addTranslateC(b, b.path("include/opentui.h"), target, optimize);
+     module.addImport("context_abi_c", header.createModule());
+ }
+ 
+@@ -620,6 +707,7 @@ pub fn build(b: *std.Build) void {
+     const gpa_safe_stats = b.option(bool, "gpa-safe-stats", "Enable GPA safety checks for trustworthy allocator stats") orelse false;
+     require_video = b.option(bool, "require-video", "Fail when a target's FFmpeg prefix is missing instead of building without video") orelse false;
+     video_enabled = b.option(bool, "video", "Enable FFmpeg video decoding when available") orelse true;
++    android_ndk = b.option([]const u8, "android-ndk", "Path to an Android NDK root (required for Android targets)");
+     if (require_video and !video_enabled) {
+         std.debug.print("error: -Drequire-video conflicts with -Dvideo=false\n", .{});
+         std.process.exit(1);
+@@ -932,6 +1020,8 @@ fn buildTarget(
+ ) !void {
+     const target_query = try std.Target.Query.parse(.{ .arch_os_abi = zig_target });
+     const target = b.resolveTargetQuery(target_query);
++    const android = isAndroid(target);
++    if (android) setupAndroidSdk(b, target);
+ 
+     if (target.result.os.tag == .macos and macos_sdk_path == null) {
+         printMissingMacOSSDK(description);
+@@ -943,6 +1033,9 @@ fn buildTarget(
+     const build_step = b.step(build_step_name, try std.fmt.allocPrint(b.allocator, "Build for {s}", .{description}));
+     for (createLibraries(b, target, optimize, build_options, macos_sdk_path)) |lib| {
+         const windows = target.result.os.tag == .windows;
++        // OpenCode Termux: Android ships only the shared library. The static archive's libc++ bundling step runs a
++        // nested zig build-lib that would not receive the bionic --libc file.
++        if (android and lib.isStaticLibrary()) continue;
+         if (lib.isStaticLibrary() and (windows or target.result.os.tag == .linux)) {
+             // Linux has no system libc++ to count on, so the archive carries Zig's. MSVC has none of MinGW's
+             // runtime, so the Windows archive carries what of it MSVC lacks. The shared library installs the header.
+@@ -1011,11 +1104,20 @@ fn createLibraries(
+     applyDependencies(b, module, optimize, target, build_options);
+     addNativeAudioDependencies(b, module, target, macos_sdk_path);
+     addYogaDependencies(b, module, false);
++    if (isAndroid(target)) {
++        const sdk = android_sdk.?;
++        module.addCMacro("__ANDROID_MIN_SDK_VERSION__", ANDROID_API);
++        module.addCMacro("__ANDROID_API__", ANDROID_API);
++        module.addLibraryPath(.{ .cwd_relative = sdk.lib_dir });
++        module.addLibraryPath(.{ .cwd_relative = sdk.libs_root });
++        module.addCSourceFile(.{ .file = b.path("src/android-shim.c"), .flags = &.{ "-std=c11", "-fvisibility=hidden" } });
++    }
+     const shared = b.addLibrary(.{
+         .name = LIB_NAME,
+         .root_module = module,
+         .linkage = .dynamic,
+     });
++    if (isAndroid(target)) shared.setLibCFile(android_sdk.?.libc_file);
+     if (target.result.os.tag == .linux and optimize != .debug) shared.build_id = .sha1;
+     // Zig's default DLL entry skips the MinGW CRT startup, so CRT state such as
+     // the DLL atexit table would stay uninitialized. MinGW's strtod registers
+diff --git a/packages/native/src/android-shim.c b/packages/native/src/android-shim.c
+new file mode 100644
+index 0000000..7f351c9
+--- /dev/null
++++ b/packages/native/src/android-shim.c
+@@ -0,0 +1,12 @@
++// OpenCode Termux: Android's bionic libc does not provide glibc's pthread_tryjoin_np().
++// Emulate it for OpenTUI's clipboard worker: bionic resets a thread's tid to 0 when it exits and then
++// pthread_kill(thread, 0) returns ESRCH, so a successful signal check means the thread is still running.
++#include <errno.h>
++#include <pthread.h>
++
++int pthread_tryjoin_np(pthread_t thread, void **retval) {
++  int rc = pthread_kill(thread, 0);
++  if (rc == 0) return EBUSY;
++  if (rc != ESRCH) return rc;
++  return pthread_join(thread, retval);
++}

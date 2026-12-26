@@ -1,0 +1,175 @@
+name: Build Termux release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release for this build"
+        type: boolean
+        default: false
+      draft:
+        description: "Create the release as a draft (not visible on the main page until published)"
+        type: boolean
+        default: false
+      release_version:
+        description: "Release version override (default: from upstream.lock.json)"
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+      draft:
+        type: boolean
+        default: false
+      release_version:
+        type: string
+        default: ""
+      target_sha:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.release_version || '' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ inputs.target_sha || github.sha }}
+
+      - name: Install host packages
+        run: sudo apt-get update && sudo apt-get install -y unzip xz-utils
+
+      - name: Cache toolchain downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .tools/downloads
+          key: toolchains-${{ runner.os }}-${{ hashFiles('upstream.lock.json') }}
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.release_version }}"
+          if [ -z "$version" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-termux\.[0-9]+$'; then
+            version=$(python3 -c 'import json; print(json.load(open("upstream.lock.json"))["release"]["version"])')
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building opencode-termux $version"
+
+      - name: Bootstrap pinned toolchains (Bun, Zig, NDK, Rust)
+        run: python3 scripts/bootstrap.py
+
+      - name: Fetch pinned sources and apply patches
+        run: python3 scripts/prepare_sources.py
+
+      - name: Build native Android components (OpenTUI, opencode-pty, bun-pty, tagfix)
+        run: python3 scripts/build_native.py
+
+      - name: Build OpenCode CLI for Termux (arm64 + x86_64)
+        run: python3 scripts/build_cli.py
+
+      - name: Package release artifacts
+        run: python3 scripts/package_release.py --repo "${{ github.repository }}" --version "${{ steps.meta.outputs.version }}"
+
+      - name: Verify release checksums
+        run: cd "dist/release/${{ steps.meta.outputs.version }}" && sha256sum -c SHA256SUMS
+
+      - name: Test installer, updater and rollback
+        run: bash tests/test_installer.sh "dist/release/${{ steps.meta.outputs.version }}"
+
+      - name: Package on-device test kits
+        run: python3 scripts/package_device_test.py --release-dir "dist/release/${{ steps.meta.outputs.version }}" --arch all --out dist/device-test
+
+      - name: Upload on-device test kits
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: device-test-${{ steps.meta.outputs.version }}
+          path: dist/device-test/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ steps.meta.outputs.version }}
+          path: dist/release/${{ steps.meta.outputs.version }}/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish == true }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ inputs.target_sha || github.sha }}
+
+      - name: Download packaged release
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ needs.build.outputs.version }}
+          path: dist/release/${{ needs.build.outputs.version }}
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET_SHA: ${{ inputs.target_sha || github.sha }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then tag="$GITHUB_REF_NAME"; else tag="v$VERSION"; fi
+          upstream_tag=$(python3 -c 'import json; print(json.load(open("upstream.lock.json"))["upstream"]["tag"])')
+          upstream_commit=$(python3 -c 'import json; print(json.load(open("upstream.lock.json"))["upstream"]["commit"])')
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Native Android (Bionic) build of OpenCode ${upstream_tag} for Termux, compiled by this repository's GitHub Actions from pinned official sources."
+            echo
+            echo "- Upstream: https://github.com/anomalyco/opencode/releases/tag/${upstream_tag} (commit \`${upstream_commit}\`)"
+            echo "- Install: \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/raw/main/install.sh | sh\`"
+            echo "- Update: \`opencode-termux update\` (or \`opencode upgrade\`)"
+            echo "- Check installation: \`opencode-termux doctor\`"
+            echo "- Roll back the previous version: \`opencode-termux rollback\`"
+            echo
+            echo "## Artifacts"
+            echo
+            echo '```'
+            cat "dist/release/${VERSION}/SHA256SUMS"
+            echo '```'
+            echo
+            echo "### Upstream release notes"
+            echo
+            gh api "repos/anomalyco/opencode/releases/tags/${upstream_tag}" --jq '.body' | head -c 20000 || true
+          } > "$notes"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "dist/release/${VERSION}"/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            args=(--repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "opencode-termux ${VERSION} (OpenCode ${upstream_tag})" --notes-file "$notes")
+            if [ "${DRAFT:-false}" = "true" ]; then args+=(--draft); fi
+            gh release create "$tag" "dist/release/${VERSION}"/* "${args[@]}"
+          fi

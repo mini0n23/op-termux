@@ -1,0 +1,49 @@
+name: Upstream release watch
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      update_available: ${{ steps.check.outputs.update_available }}
+      release_version: ${{ steps.check.outputs.release_version }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Check upstream OpenCode releases
+        id: check
+        run: python3 scripts/check_upstream.py --update
+
+      - name: Commit updated lockfile
+        id: commit
+        if: steps.check.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "opencode-termux bot"
+          git config user.email "opencode-termux-bot@users.noreply.github.com"
+          git add upstream.lock.json
+          git commit -m "chore: track OpenCode ${{ steps.check.outputs.release_version }}"
+          git push
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build-and-release:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: write
+    with:
+      publish: true
+      release_version: ${{ needs.check.outputs.release_version }}
+      target_sha: ${{ needs.check.outputs.sha }}
