@@ -56,6 +56,9 @@ def verify_binary(path: Path, arch: str, natives_dir: Path | None = None, vendor
     # to the native payloads (build_native.py), while the executable is checked structurally here.
     info = assert_android_binary(path, spec["elf"], expect_executable=True, check_glibc_markers=False)
     assert b"/system/bin/linker64" in data, "linker64 marker missing"
+    # Bun replaces __filename with the build-host path (C:\... on Windows); bundled code passing that to
+    # createRequire throws ERR_INVALID_ARG_VALUE on Android and prevents the server/TUI from starting.
+    assert b"typeof __filename" not in data, f"{path.name}: bundled __filename reference found (use import.meta.url)"
 
     payloads = {
         "libopentui.so": natives_dir / "libopentui.so",

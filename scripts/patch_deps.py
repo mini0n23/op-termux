@@ -11,6 +11,9 @@ Upstream OpenCode only knows glibc and musl Linux builds. For Android we:
 4. Swap bun-pty's `librust_pty*.so` for our bionic build (embedded via require).
 5. Install @parcel/watcher-android-arm64 (official parcel-bundler npm package)
    where the Bun resolver looks for it.
+6. Make @effect/platform-node create its `node:http` require from `import.meta.url` instead of `__filename`: Bun's
+   bundler substitutes the build-host path (e.g. `C:\\...` on Windows), which Android's POSIX `createRequire`
+   rejects, crashing the server/TUI at startup.
 
 Every text edit is anchored and must match exactly once, so an upstream bump
 that changes these files fails the build loudly instead of silently shipping a
@@ -118,6 +121,24 @@ def copy_native(src: Path, dest: Path) -> None:
     print(f"  installed {dest.name} <- {src} ({dest.stat().st_size} bytes)")
 
 
+def patch_effect_platform_node(upstream: Path) -> None:
+    pkg = find_store_package(upstream / "node_modules", "@effect+platform-node@*") / "node_modules" / "@effect" / "platform-node"
+    http = pkg / "dist" / "internal" / "http.js"
+    text = http.read_text(encoding="utf-8")
+    if "OpenCode Termux: createRequire from import.meta.url" in text:
+        print(f"  already patched {http.relative_to(upstream)}")
+        return
+    old = 'const require = /*#__PURE__*/createRequire(typeof __filename === "string" ? __filename : import.meta.url);'
+    new = (
+        "// OpenCode Termux: createRequire from import.meta.url. Bun's bundler replaces __filename with the build-host\n"
+        "// path (C:\\... on Windows), which POSIX createRequire on Android rejects at runtime.\n"
+        "const require = /*#__PURE__*/createRequire(import.meta.url);"
+    )
+    text = replace_once(text, old, new, f"{http.name}: createRequire")
+    http.write_text(text, encoding="utf-8", newline="\n")
+    print(f"  patched {http.relative_to(upstream)}")
+
+
 def install_parcel_watcher(upstream: Path, vendor_dir: Path) -> None:
     src = vendor_dir / "watcher-android-arm64"
     if not src.is_dir():
@@ -151,6 +172,8 @@ def main() -> int:
     vendor = args.vendor.resolve()
     archs = args.arch or ["arm64", "x64"]
     node_modules = upstream / "node_modules"
+
+    patch_effect_platform_node(upstream)
 
     print("Patching @opentui/core loader")
     core = upstream / "packages" / "cli" / "node_modules" / "@opentui" / "core"
