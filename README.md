@@ -201,6 +201,9 @@ Two layers keep the build current without trusting unreviewed binaries:
    `scripts/run_local_release.ps1` wraps it for Task Scheduler and logs to `.tools/logs/local-release.log` (the PC
    must be on at the scheduled time).
 
+Step-by-step instructions for updating upstream pins, refreshing patches when the compatibility gate stops, and
+making/publishing your own changes are in [`docs/UPDATING.md`](docs/UPDATING.md).
+
 ---
 
 ## Security model
@@ -335,6 +338,7 @@ scripts/                        bootstrap, source prep, native/CLI builds, verif
 scripts/bake_installer.py       bakes OWNER/REPO into the root install.sh
 scripts/package_device_test.py  builds per-arch device-test kits from a packaged release
 docs/DEVICE_TEST.md             how to verify a release on your Termux device before publishing
+docs/UPDATING.md                how to update from upstream and make/publish your own changes
 tests/                          release, device-kit & installer/updater tests
 .github/workflows/build.yml     build + verify + publish release (tag push, manual run, reusable)
 .github/workflows/upstream-watch.yml  daily upstream check -> lock bump -> build -> release
