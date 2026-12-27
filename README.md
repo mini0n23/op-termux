@@ -250,10 +250,12 @@ No other upstream code is modified. The launcher/manager/tagfix sources are in `
 
 ### Known limitations (honest list)
 
-- **No on-device test was possible in the environment where this repository was assembled** (Windows build host, no
-  Termux/Android device or emulator). Build-, package- and ELF-level verification is automated and passing; the TUI
-  and PTY paths have not been exercised on a physical device yet. If something fails on your phone, run
-  `opencode-termux doctor` and open an issue with the output and `~/.local/share/opencode/log/opencode.log`.
+- **Device coverage**: the aarch64 build passed the full 32-check device-test suite on a real phone (Samsung SM-S928N,
+  Android 17 / API 37, arm64-v8a, Termux isolated mode, 2026-12-27): install/checksums, `doctor`, CLI, standalone and
+  managed server/API, persistent PTY, update/rollback and a 15 s TUI smoke test. The x86_64 build is compiled,
+  ELF-verified and covered by packaging/installer tests, but has not yet been exercised on an x86_64 Android device
+  or emulator. If something fails on your phone, run `opencode-termux doctor` and open an issue with the output and
+  `~/.local/share/opencode/log/opencode.log`.
 - **Web UI / `opencode serve` web client is not bundled**: the CLI is built with `--skip-web-ui` because the
   optional Rune Web UI requires an additional Rust/WASM build. The TUI, CLI, server API, shell tool and terminals are
   included.
@@ -320,7 +322,7 @@ tests/                          release, device-kit & installer/updater tests
 .github/workflows/sync-installer.yml  on push to main: bake OWNER/REPO into root install.sh
 ```
 
-### Release verification data (this local build, 2026-12-22)
+### Release verification data (this local build, 2026-12-27)
 
 Built with the scripts above on Windows 11 x64 (GCC MinGW-w64 16.2, Rust 1.90.0, Zig 0.16.0/0.17.1, NDK r30,
 Bun 1.4.4). `dist/release/2.6.7-termux.1/` was produced with `--repo local/opencode-termux`; GitHub CI builds bake
@@ -347,6 +349,12 @@ device-test kits (for pre-publish checks on a real phone; also uploaded by the b
   opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,063,572 bytes  sha256 97bab8f4cacc60845f846b036e866ea84ec696599779fdc3ab3cd882f14d07da
   opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,721 bytes  sha256 30a35e52b5ca24084feb1af9114c65c6390bfbd7a3cace2bd0e08245d2fd5caf
 ```
+
+On-device verification (2026-12-27, Samsung SM-S928N, Android 17 / API 37, arm64-v8a, aarch64 kit in isolated mode):
+**32/32 checks passed** — environment/kit checks, install (`SHA256SUMS`, `FILES.sha256`, `--version` smoke test),
+`doctor`, CLI/help/debug paths, standalone `/api/info` (`version=2.6.7`, `persistentPty=true`), managed service
+start/status, bundled `models` catalog, persistent PTY create/exec/read/remove/shutdown, real-binary update and
+rollback, and a 15 s TUI PTY smoke test. x86_64 has not yet been run on an x86_64 Android device/emulator.
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and
 `device-test.sh`; actionlint 1.7.7 reports no issues on all four workflows. The test suite also installs through the

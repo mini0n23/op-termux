@@ -65,8 +65,9 @@ from official pinned sources and verifiable toolchains, and make every step audi
   only install releases from the repository you built yourself. `SHA256SUMS` is fetched from the same origin as the
   artifact, so the origin (HTTPS + your GitHub repository) is the trust anchor; the internal hashes protect against
   corruption and partial downloads, not against a compromised release origin.
-- **No on-device runtime tests were possible in the environment where this build was assembled.** Structural,
-  checksum, symbol-resolution and packaging verification is automated and passing; on-device TUI/PTY behavior has
-  not yet been exercised on a physical Termux device in this environment.
+- **Device coverage**: the aarch64 build passed the 32-check device-test suite on a Samsung SM-S928N (Android 17 /
+  API 37, arm64-v8a, Termux isolated mode) on 2026-12-27, including server/API, persistent PTY, update/rollback and
+  a 15 s TUI smoke test. The x86_64 build has structural, checksum and packaging test coverage but has not yet been
+  exercised on an x86_64 Android device or emulator.
 - **32-bit ARM / x86 and Play Store Termux are unsupported** (Bun has no 32-bit Android runtime; Play Store Termux
   is outdated and no longer maintained).
