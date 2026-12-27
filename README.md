@@ -98,12 +98,13 @@ You can verify the exact release on your own Termux device **before anything app
 page**. See [`docs/DEVICE_TEST.md`](docs/DEVICE_TEST.md) for the full guide. Short version:
 
 1. **Local pre-publish kit (no GitHub):** `python3 scripts/package_device_test.py --arch aarch64` builds
-   `dist/device-test/opencode-termux-<version>-aarch64-device-test.tar.gz` (use `x86_64` for Intel/AMD Termux).
-   Copy it to the phone (Wi-Fi `python -m http.server` or `adb push`), then in Termux:
+   `dist/device-test/opencode-termux-device-test-<version>-aarch64.tar.gz` (use `x86_64` for Intel/AMD Termux; run
+   `uname -m` in Termux to pick the matching kit). Copy the kit to the phone (Wi-Fi `python -m http.server` or
+   `adb push`), then in Termux:
 
    ```sh
-   tar -xzf opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz -C ~
-   cd ~/opencode-termux-device-test-2.6.7-termux.1
+   tar -xzf opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz -C ~
+   cd ~/opencode-termux-device-test-2.6.7-termux.1-aarch64
    sh device-test.sh
    ```
 
@@ -343,8 +344,8 @@ local release artifacts (repo baked as local/opencode-termux; rebuilt fresh from
   release.json                                   415 bytes         sha256 81c5e78b196b672aab5f5a84a16f3e121107209fbc9f4860025cef56c3789c8d
   SHA256SUMS                                     383 bytes         sha256 3acc10205bb8cec6b2750a7faac6247b50fe7fdb58e4f2fc75168c98bc425024
 device-test kits (for pre-publish checks on a real phone; also uploaded by the build workflow):
-  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,065,116 bytes  sha256 9790f6cd70619d6f1b914f54497037232610c468c824bbb902282ad7de606ef2
-  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,554 bytes  sha256 725833b38d76860d9bedeab2ea52ddc6d61c4cea5c7393000a67b0342f85e989
+  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,065,452 bytes  sha256 d79e967b06ce31107e4a6d169b697917f53d5e28e11ddbcf56bb22657da4e8fe
+  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,925 bytes  sha256 e29b9b3df3331622c8363939d7176ad5b95e470152c4b7e92cc61736e5b54669
 ```
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and

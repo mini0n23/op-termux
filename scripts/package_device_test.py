@@ -32,8 +32,8 @@ def build_kit(release_dir: Path, version: str, arch: str, out_dir: Path, staging
     if sha256_file(artifact) != sums_line.split()[0]:
         raise SystemExit(f"{artifact} does not match {release_dir / 'SHA256SUMS'}")
 
-    top = f"opencode-termux-device-test-{version}"
-    stage = staging / f"{top}-{arch}"
+    top = f"opencode-termux-device-test-{version}-{arch}"
+    stage = staging / f"{top}-root"
     if stage.exists():
         shutil.rmtree(stage)
     root = stage / top
@@ -41,13 +41,14 @@ def build_kit(release_dir: Path, version: str, arch: str, out_dir: Path, staging
     mirror.mkdir(parents=True)
 
     write_file(root / "VERSION", (version + "\n").encode(), 0o644)
+    write_file(root / "ARCH", (arch + "\n").encode(), 0o644)
     write_file(root / "device-test.sh", (ROOT / "installer" / "device-test.sh").read_bytes(), 0o755)
     write_file(root / "install.sh", (release_dir / "install.sh").read_bytes(), 0o755)
     write_file(mirror / "SHA256SUMS", (release_dir / "SHA256SUMS").read_bytes(), 0o644)
     shutil.copyfile(artifact, mirror / artifact.name)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{top}-{arch}.tar.gz"
+    out = out_dir / f"{top}.tar.gz"
     deterministic_targz(stage, out)
     log(f"device-test kit {out.name}: {out.stat().st_size} bytes sha256={sha256_file(out)}")
     return out

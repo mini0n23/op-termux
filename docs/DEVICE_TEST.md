@@ -22,7 +22,7 @@ On the build machine (Windows/macOS/Linux):
 
 ```sh
 python3 scripts/package_device_test.py --arch aarch64     # or x86_64, or --arch all
-# -> dist/device-test/opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz
+# -> dist/device-test/opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz
 ```
 
 Transfer the kit for your phone's architecture to the phone. Pick whichever is convenient:
@@ -39,29 +39,33 @@ python3 -m http.server 8080 --bind 0.0.0.0        # allow Python through the fir
 # in Termux on the phone (replace <PC-IP> and the file name):
 pkg install -y curl tar
 cd ~
-curl -fLO http://<PC-IP>:8080/opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz
+curl -fLO http://<PC-IP>:8080/opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz
 ```
 
 **USB / adb**
 
 ```sh
-adb push dist/device-test/opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz /sdcard/Download/
+adb push dist/device-test/opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz /sdcard/Download/
 ```
 
 ```sh
 # in Termux:
 termux-setup-storage
 cd ~
-cp /sdcard/Download/opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz .
+cp /sdcard/Download/opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz .
 ```
 
 **Then, in Termux (for either transfer method):**
 
 ```sh
-tar -xzf opencode-termux-2.6.7-termux.1-aarch64-device-test.tar.gz -C ~
-cd ~/opencode-termux-device-test-2.6.7-termux.1
+tar -xzf opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz -C ~
+cd ~/opencode-termux-device-test-2.6.7-termux.1-aarch64
 sh device-test.sh
 ```
+
+> The extracted folder name includes the architecture (`-aarch64` or `-x86_64`). Run `device-test.sh` from the
+> folder matching `uname -m`; the script reads the kit's `ARCH` file and tells you explicitly if you extracted the
+> other architecture's kit.
 
 `device-test.sh` performs, in order:
 
@@ -107,7 +111,7 @@ Share that report (redact any personal info you do not want to share) if anythin
 ~/.opencode-termux-test/prefix/bin/opencode
 
 # Remove the isolated test installation when done:
-cd ~/opencode-termux-device-test-2.6.7-termux.1
+cd ~/opencode-termux-device-test-2.6.7-termux.1-aarch64
 sh device-test.sh --cleanup
 ```
 

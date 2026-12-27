@@ -107,11 +107,12 @@ def check_device_kits(release_dir: Path) -> None:
         for arch in ("aarch64", "x86_64"):
             kit = out / f"opencode-termux-device-test-{version}-{arch}.tar.gz"
             assert kit.is_file(), f"missing device-test kit {kit.name}"
-            top = f"opencode-termux-device-test-{version}"
+            top = f"opencode-termux-device-test-{version}-{arch}"
             with tarfile.open(kit) as tf:
                 members = {m.name: m for m in tf.getmembers()}
                 expected = {
                     f"{top}/VERSION",
+                    f"{top}/ARCH",
                     f"{top}/device-test.sh",
                     f"{top}/install.sh",
                     f"{top}/mirror/v{version}/SHA256SUMS",
@@ -123,8 +124,9 @@ def check_device_kits(release_dir: Path) -> None:
                 extract = Path(tmp) / f"extract-{arch}"
                 tf.extractall(extract, filter="tar")
             kit_root = extract / top
-            # The bundled tarball must match the release SHA256SUMS and the kit's VERSION must match.
+            # The bundled tarball must match the release SHA256SUMS and the kit's VERSION/ARCH must match.
             assert (kit_root / "VERSION").read_text(encoding="utf-8").strip() == version
+            assert (kit_root / "ARCH").read_text(encoding="utf-8").strip() == arch
             sums = {name: digest for digest, name in (line.split("  ", 1) for line in (kit_root / "mirror" / f"v{version}" / "SHA256SUMS").read_text(encoding="utf-8").splitlines())}
             artifact = kit_root / "mirror" / f"v{version}" / f"opencode-termux-{version}-{arch}.tar.gz"
             assert sums[artifact.name] == sha256_file(artifact)

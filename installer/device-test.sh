@@ -38,6 +38,8 @@ KIT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 [ -f "$KIT_DIR/VERSION" ] || die "VERSION missing; extract the whole device-test kit archive"
 VERSION=$(tr -d ' \r\n' < "$KIT_DIR/VERSION")
 UPSTREAM_VERSION="${VERSION%-termux.*}"
+KIT_ARCH=""
+[ -f "$KIT_DIR/ARCH" ] && KIT_ARCH=$(tr -d ' \r\n' < "$KIT_DIR/ARCH")
 MIRROR="$KIT_DIR/mirror"
 REPORT="${OPENCODE_TERMUX_REPORT:-$HOME/opencode-termux-device-report.txt}"
 REAL_PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
@@ -106,7 +108,8 @@ log "mode: $MODE"
 # --- environment checks -----------------------------------------------------------------------------------------
 section "Environment checks"
 ARCH=$(arch_name) || die "unsupported architecture $(uname -m): only aarch64 and x86_64 Termux are supported"
-log "architecture: $ARCH"
+log "device architecture: $ARCH"
+log "kit architecture: ${KIT_ARCH:-unknown} (kit directory: $KIT_DIR)"
 
 if [ "$TEST_MODE" != "1" ]; then
   if have getprop; then
@@ -137,7 +140,17 @@ ARTIFACT="$MIRROR/v$VERSION/opencode-termux-$VERSION-$ARCH.tar.gz"
 if [ -f "$ARTIFACT" ]; then
   pass "kit contains the $ARCH release tarball"
 else
-  fail "kit does not contain the $ARCH release tarball ($ARTIFACT); download the -$ARCH device-test kit for this device"
+  if [ "$ARCH" = "aarch64" ]; then OTHER_ARCH=x86_64; else OTHER_ARCH=aarch64; fi
+  OTHER_ARTIFACT="$MIRROR/v$VERSION/opencode-termux-$VERSION-$OTHER_ARCH.tar.gz"
+  if [ -n "$KIT_ARCH" ] && [ "$KIT_ARCH" != "$ARCH" ]; then
+    fail "WRONG KIT ARCHITECTURE: this is the $KIT_ARCH device-test kit, but this device is $ARCH. Download/extract opencode-termux-device-test-$VERSION-$ARCH.tar.gz (from dist/device-test or the device-test-<version> Actions artifact) and run sh device-test.sh from that folder."
+  elif [ -f "$OTHER_ARTIFACT" ]; then
+    fail "WRONG KIT ARCHITECTURE: this kit contains the $OTHER_ARCH release tarball, not $ARCH. Extract the $ARCH kit (opencode-termux-device-test-$VERSION-$ARCH.tar.gz) and run sh device-test.sh from its folder."
+  elif [ -d "$MIRROR/v$VERSION" ]; then
+    fail "kit does not contain the $ARCH release tarball ($ARTIFACT). Re-extract the complete $ARCH kit: opencode-termux-device-test-$VERSION-$ARCH.tar.gz"
+  else
+    fail "kit has no mirror directory at $MIRROR/v$VERSION. Run device-test.sh from inside the extracted opencode-termux-device-test-$VERSION-$ARCH folder (not from a copy of just the script)."
+  fi
 fi
 
 if [ "$FAILED" -ne 0 ]; then
