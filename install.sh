@@ -57,7 +57,10 @@ case "$(uname -m)" in
   *) die "unsupported architecture $(uname -m): only aarch64 and x86_64 Termux are supported" ;;
 esac
 
-have curl || have wget || die "curl or wget is required (run: pkg install curl)"
+case "$BASE_URL" in
+  file://*) ;;
+  *) have curl || have wget || die "curl or wget is required (run: pkg install curl)" ;;
+esac
 have sha256sum || die "sha256sum is required (run: pkg install coreutils)"
 have tar || die "tar is required (run: pkg install tar)"
 for tool in awk sed head tr mktemp df; do
@@ -78,8 +81,25 @@ if [ "$TEST_MODE" != "1" ] && have pkg; then
   fi
 fi
 
-http_get() {
-  if have curl; then curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"; else wget -q -O "$2" "$1"; fi
+http_get() { # url outfile
+  case "$1" in
+    file://*)
+      # Local kit mirror (including /storage/emulated/0 shared storage where Termux's curl cannot open file://).
+      src="${1#file://}"
+      case "$src" in /[A-Za-z]:/*) src="${src#/}" ;; esac
+      case "$src" in /*|[A-Za-z]:/*) ;; *) die "unsupported local URL: $1" ;; esac
+      cp -- "$src" "$2"
+      ;;
+    *)
+      if have curl; then
+        curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
+      elif have wget; then
+        wget -q -O "$2" "$1"
+      else
+        die "curl or wget is required (pkg install curl)"
+      fi
+      ;;
+  esac
 }
 
 if [ "$VERSION" = "latest" ]; then

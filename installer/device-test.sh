@@ -136,9 +136,16 @@ for tool in sha256sum tar awk sed grep cut head tee; do
 done
 if have curl || have wget; then pass "HTTP client available ($(have curl && echo curl || echo wget))"; else fail "curl/wget missing (pkg install curl)"; fi
 
-ARTIFACT="$MIRROR/v$VERSION/opencode-termux-$VERSION-$ARCH.tar.gz"
+ARTIFACT_NAME="opencode-termux-$VERSION-$ARCH.tar.gz"
+ARTIFACT="$MIRROR/v$VERSION/$ARTIFACT_NAME"
+SUMS="$MIRROR/v$VERSION/SHA256SUMS"
 if [ -f "$ARTIFACT" ]; then
   pass "kit contains the $ARCH release tarball"
+  if [ ! -f "$SUMS" ]; then
+    fail "kit is missing SHA256SUMS ($SUMS); re-extract the complete $ARCH kit: opencode-termux-device-test-$VERSION-$ARCH.tar.gz"
+  elif ! awk -v f="$ARTIFACT_NAME" '$2 == f { found = 1 } END { exit !found }' "$SUMS"; then
+    fail "kit SHA256SUMS has no entry for $ARTIFACT_NAME; re-download the $ARCH kit: opencode-termux-device-test-$VERSION-$ARCH.tar.gz"
+  fi
 else
   if [ "$ARCH" = "aarch64" ]; then OTHER_ARCH=x86_64; else OTHER_ARCH=aarch64; fi
   OTHER_ARTIFACT="$MIRROR/v$VERSION/opencode-termux-$VERSION-$OTHER_ARCH.tar.gz"

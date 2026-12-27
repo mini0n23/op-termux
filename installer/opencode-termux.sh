@@ -30,13 +30,24 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 
 http_get() { # url outfile
-  if have curl; then
-    curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
-  elif have wget; then
-    wget -q -O "$2" "$1"
-  else
-    die "curl or wget is required (pkg install curl)"
-  fi
+  case "$1" in
+    file://*)
+      # Local mirror: Termux's curl cannot open file:// URLs on shared storage (/storage/emulated/0); copy directly.
+      src="${1#file://}"
+      case "$src" in /[A-Za-z]:/*) src="${src#/}" ;; esac
+      case "$src" in /*|[A-Za-z]:/*) ;; *) die "unsupported local URL: $1" ;; esac
+      cp -- "$src" "$2"
+      ;;
+    *)
+      if have curl; then
+        curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
+      elif have wget; then
+        wget -q -O "$2" "$1"
+      else
+        die "curl or wget is required (pkg install curl)"
+      fi
+      ;;
+  esac
 }
 
 http_cat() { # url

@@ -65,7 +65,13 @@ sh device-test.sh
 
 > The extracted folder name includes the architecture (`-aarch64` or `-x86_64`). Run `device-test.sh` from the
 > folder matching `uname -m`; the script reads the kit's `ARCH` file and tells you explicitly if you extracted the
-> other architecture's kit.
+> other architecture's kit. If your file manager already extracted the archive in shared storage, running it from
+> there also works (the local mirror is copied directly, without `curl file://`):
+>
+> ```sh
+> cd /sdcard/Download/opencode-termux-device-test-2.6.7-termux.1-aarch64
+> sh device-test.sh
+> ```
 
 `device-test.sh` performs, in order:
 

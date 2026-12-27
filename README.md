@@ -337,15 +337,15 @@ opencode.bin (x86_64)  227,154,544 bytes  sha256 1c76dc0d7ec5b46f9385e3b496bdd72
             librust_pty.so (1fc9780e82c93088…)
 native libs: each verified to have zero unresolved symbols against the NDK API 28 Bionic stubs.
 local release artifacts (repo baked as local/opencode-termux; rebuilt fresh from clean checkouts):
-  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,329,889 bytes  sha256 e8d7f010f2384f6890f873ff1e1c76a442f17862b2d5ad8e1e57d1765b5e41d2
-  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,966,972 bytes  sha256 e1ee3956100674221e9a2ecd04e589c5b745cb580de5b90111415092dd1ac66c
-  install.sh (release asset)                     8,743 bytes       sha256 9f95a3e7e4cba8fb79688a22dc51bb24bb778107e12e50d425e12eda0c834b19
-  install.sh (repo root)                         8,743 bytes       sha256 9f95a3e7e4cba8fb79688a22dc51bb24bb778107e12e50d425e12eda0c834b19
+  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,330,282 bytes  sha256 948cc6912806ad851aa9184d07acf5b5a4c764b3dbcbf55db8c611cf574ceea0
+  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,967,433 bytes  sha256 ebfb72c7c90f865cec9f22855462b60e12181d2b4f3da6177b59e9e8de803c04
+  install.sh (release asset)                     9,284 bytes       sha256 5c00d023e2f1640c29902768b5ad77e8f5d533f270ffdac90b4db8b2af1ca680
+  install.sh (repo root)                         9,284 bytes       sha256 5c00d023e2f1640c29902768b5ad77e8f5d533f270ffdac90b4db8b2af1ca680
   release.json                                   415 bytes         sha256 81c5e78b196b672aab5f5a84a16f3e121107209fbc9f4860025cef56c3789c8d
-  SHA256SUMS                                     383 bytes         sha256 3acc10205bb8cec6b2750a7faac6247b50fe7fdb58e4f2fc75168c98bc425024
+  SHA256SUMS                                     383 bytes         sha256 d3e6fed48536c48e0007572ce3e6da7826470919c5b66d2ce57c3702254abcc9
 device-test kits (for pre-publish checks on a real phone; also uploaded by the build workflow):
-  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,065,452 bytes  sha256 d79e967b06ce31107e4a6d169b697917f53d5e28e11ddbcf56bb22657da4e8fe
-  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,925 bytes  sha256 e29b9b3df3331622c8363939d7176ad5b95e470152c4b7e92cc61736e5b54669
+  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,064,723 bytes  sha256 6dc0498071b7f072135980dbcc6bea864239c7f53fa20a2f40127250b44e551c
+  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,704,568 bytes  sha256 4fa072c3c1e89077f44b8b6ba3d473723b39918bd1ec7f44424934351b2a848c
 ```
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and
