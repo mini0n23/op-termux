@@ -147,7 +147,7 @@ url="$BASE_URL/v$VERSION"
 say "Downloading $artifact from $url"
 http_get "$url/SHA256SUMS" "$WORK/SHA256SUMS" || die "failed to download $url/SHA256SUMS (does release v$VERSION exist?)"
 http_get "$url/$artifact" "$WORK/$artifact" || die "failed to download $url/$artifact"
-expected=$(awk -v f="$artifact" '$2 == f { print $1; exit }' "$WORK/SHA256SUMS")
+expected=$(tr -d '\r' < "$WORK/SHA256SUMS" | awk -v f="$artifact" '$2 == f { print $1; exit }')
 [ -n "$expected" ] || die "SHA256SUMS has no entry for $artifact"
 actual=$(sha256sum "$WORK/$artifact" | awk '{ print $1 }')
 [ "$actual" = "$expected" ] || die "checksum mismatch for $artifact: expected $expected, got $actual"

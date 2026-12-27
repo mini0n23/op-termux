@@ -143,7 +143,7 @@ if [ -f "$ARTIFACT" ]; then
   pass "kit contains the $ARCH release tarball"
   if [ ! -f "$SUMS" ]; then
     fail "kit is missing SHA256SUMS ($SUMS); re-extract the complete $ARCH kit: opencode-termux-device-test-$VERSION-$ARCH.tar.gz"
-  elif ! awk -v f="$ARTIFACT_NAME" '$2 == f { found = 1 } END { exit !found }' "$SUMS"; then
+  elif ! tr -d '\r' < "$SUMS" | awk -v f="$ARTIFACT_NAME" '$2 == f { found = 1 } END { exit !found }'; then
     fail "kit SHA256SUMS has no entry for $ARTIFACT_NAME; re-download the $ARCH kit: opencode-termux-device-test-$VERSION-$ARCH.tar.gz"
   fi
 else

@@ -193,7 +193,8 @@ def main() -> int:
     for path in sorted(out_dir.iterdir()):
         if path.is_file() and path.name != "SHA256SUMS":
             sums.append(f"{sha256_file(path)}  {path.name}")
-    (out_dir / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    # Always LF: sha256sum/awk on Termux (and `sha256sum -c`) treat a trailing CR as part of the filename.
+    write_file(out_dir / "SHA256SUMS", ("\n".join(sums) + "\n").encode(), 0o644)
     log(f"release {version} ready in {out_dir}")
     for line in sums + [f"{sha256_file(out_dir / 'SHA256SUMS')}  SHA256SUMS"]:
         print("  " + line)

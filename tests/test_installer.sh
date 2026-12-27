@@ -91,6 +91,19 @@ grep -q "^$VERSION$" "$ROOT_PREFIX/share/opencode-termux/VERSION"
 test -f "$ROOT_PREFIX/libexec/opencode-termux/opencode.bin"
 grep -q '__REPO__' "$ROOT_INSTALL" && { echo "root install.sh contains __REPO__ placeholder" >&2; exit 1; }
 
+echo "-- CRLF SHA256SUMS from a Windows-style mirror is accepted --"
+CRLF_REMOTE="$WORK/crlf-remote"
+mkdir -p "$CRLF_REMOTE/v$VERSION"
+cp "$REMOTE/v$VERSION/opencode-termux-$VERSION-$ART_ARCH.tar.gz" "$CRLF_REMOTE/v$VERSION/"
+sed 's/$/\r/' "$REMOTE/v$VERSION/SHA256SUMS" > "$CRLF_REMOTE/v$VERSION/SHA256SUMS"
+CRLF_PREFIX="$WORK/crlf-prefix"
+mkdir -p "$CRLF_PREFIX/lib"
+: > "$CRLF_PREFIX/lib/libc++_shared.so"
+if ! PREFIX="$CRLF_PREFIX" OPENCODE_TERMUX_VERSION="$VERSION" OPENCODE_TERMUX_BASE_URL="$(file_url "$CRLF_REMOTE")" sh "$RELEASE_DIR/install.sh" >"$WORK/crlf-install.log" 2>&1; then
+  cat "$WORK/crlf-install.log" >&2; exit 1
+fi
+grep -q "^$VERSION$" "$CRLF_PREFIX/share/opencode-termux/VERSION"
+
 echo "-- tampered SHA256SUMS is rejected and nothing is installed --"
 BAD_REMOTE="$WORK/bad-remote"
 mkdir -p "$BAD_REMOTE/v$VERSION"
@@ -127,6 +140,9 @@ EOF
 
 FAKE_VERSION="2.6.7-termux.99"
 make_fake_release "$FAKE_VERSION" "$WORK/fake"
+# A Windows-style CRLF checksum list must still be parsed by the updater.
+sed 's/$/\r/' "$REMOTE/v$FAKE_VERSION/SHA256SUMS" > "$WORK/fake/SHA256SUMS.crlf"
+cp "$WORK/fake/SHA256SUMS.crlf" "$REMOTE/v$FAKE_VERSION/SHA256SUMS"
 
 echo "-- update to synthetic release $FAKE_VERSION (positional target argument) --"
 OPENCODE_TERMUX_SKIP_SMOKE="$SKIP_SMOKE" bash "$PREFIX_DIR/bin/opencode-termux" update "$FAKE_VERSION"

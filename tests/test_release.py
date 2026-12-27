@@ -28,6 +28,9 @@ REPO = "test-owner/test-repo"
 def check_release(release_dir: Path, *, check_syntax: bool = True) -> None:
     files = sorted(p.name for p in release_dir.iterdir() if p.is_file())
     assert "SHA256SUMS" in files and "install.sh" in files and "release.json" in files, files
+    # Generated release text must be LF-only so Termux awk/sha256sum never see a trailing CR in filenames.
+    for name in ("SHA256SUMS", "install.sh", "release.json"):
+        assert b"\r" not in (release_dir / name).read_bytes(), f"{name} contains CR bytes (must use LF)"
     sums = (release_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     listed = {}
     for line in sums:
@@ -65,6 +68,11 @@ def check_release(release_dir: Path, *, check_syntax: bool = True) -> None:
             with tempfile.TemporaryDirectory() as tmp:
                 tf.extractall(tmp, filter="tar")
                 stage = Path(tmp)
+                for rel in (
+                    "bin/opencode", "bin/opencode-termux", "share/opencode-termux/FILES.sha256",
+                    "share/opencode-termux/VERSION", "share/opencode-termux/manifest.json",
+                ):
+                    assert b"\r" not in (stage / rel).read_bytes(), f"{rel} contains CR bytes (must use LF)"
                 # Internal checksum list must match the extracted files.
                 for line in (stage / "share/opencode-termux/FILES.sha256").read_text(encoding="utf-8").splitlines():
                     digest, rel = line.split("  ", 1)
@@ -124,6 +132,10 @@ def check_device_kits(release_dir: Path) -> None:
                 extract = Path(tmp) / f"extract-{arch}"
                 tf.extractall(extract, filter="tar")
             kit_root = extract / top
+            for rel in ("device-test.sh", "install.sh", "ARCH", "VERSION"):
+                assert b"\r" not in (kit_root / rel).read_bytes(), f"kit {rel} contains CR bytes (must use LF)"
+            kit_sums_path = kit_root / "mirror" / f"v{version}" / "SHA256SUMS"
+            assert kit_sums_path.read_bytes() == (release_dir / "SHA256SUMS").read_bytes()
             # The bundled tarball must match the release SHA256SUMS and the kit's VERSION/ARCH must match.
             assert (kit_root / "VERSION").read_text(encoding="utf-8").strip() == version
             assert (kit_root / "ARCH").read_text(encoding="utf-8").strip() == arch

@@ -106,7 +106,7 @@ fetch_and_stage() { # version workdir -> sets STAGE
   say "Downloading $artifact"
   http_get "$base/SHA256SUMS" "$work/SHA256SUMS" || die "failed to download $base/SHA256SUMS"
   http_get "$base/$artifact" "$work/$artifact" || die "failed to download $base/$artifact"
-  expected=$(awk -v f="$artifact" '$2 == f { print $1; exit }' "$work/SHA256SUMS")
+  expected=$(tr -d '\r' < "$work/SHA256SUMS" | awk -v f="$artifact" '$2 == f { print $1; exit }')
   [ -n "$expected" ] || die "SHA256SUMS has no entry for $artifact"
   actual=$(sha256sum "$work/$artifact" | awk '{ print $1 }')
   [ "$actual" = "$expected" ] || die "checksum mismatch for $artifact: expected $expected, got $actual"
