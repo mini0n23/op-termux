@@ -10,7 +10,7 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'opencode-termux installer: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-REPO="${OPENCODE_TERMUX_REPO:-local/opencode-termux}"
+REPO="${OPENCODE_TERMUX_REPO:-mini0n23/op-termux}"
 case "$REPO" in
   */*) ;;
   *)

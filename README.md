@@ -56,26 +56,30 @@ rollback backup (~210–217 MiB), so steady usage is ~420–435 MiB until the ne
 
 ## Install
 
-> The repository must be on GitHub first, because releases, installers and on-device updates are served from
-> **your** GitHub repository's releases (built by GitHub Actions from this source).
+> Releases, installers and on-device updates are served from this repository's (`mini0n23/op-termux`) GitHub Releases,
+> built by GitHub Actions from this source.
 
-1. Create a new GitHub repository and push this folder to it (`main` branch). The **Sync root installer** workflow
-   runs automatically on push and bakes your `OWNER/REPO` into the root `install.sh` (no secrets needed, `GITHUB_TOKEN`).
-2. Build the first release: go to **Actions → Build Termux release → Run workflow**, set `publish` to `true`
+1. The root `install.sh` is baked for `mini0n23/op-termux`. Every push to `main` also runs the **Sync root installer**
+   workflow, which re-bakes `OWNER/REPO` automatically (forks re-bake on push; no secrets needed, `GITHUB_TOKEN`).
+2. Build/publish a release: go to **Actions → Build Termux release → Run workflow**, set `publish` to `true`
    (or push a tag such as `v2.6.7-termux.1`). The workflow bootstraps pinned toolchains, builds everything from
    source, runs the verification/tests, and publishes a GitHub Release containing:
    - `opencode-termux-2.6.7-termux.1-aarch64.tar.gz`
    - `opencode-termux-2.6.7-termux.1-x86_64.tar.gz`
    - `SHA256SUMS`, `install.sh`, `release.json`
+
+   > Note: if a workflow fails at startup with `The job was not started because your account is locked due to a
+   > billing issue`, clear the billing/spending-limit issue in **GitHub Settings → Billing** first. GitHub Actions for
+   > public repositories is free once the account is in good standing.
 3. On your phone, in Termux (short command — installer lives in the repo root):
 
 ```sh
-curl -fsSL https://github.com/<owner>/<repo>/raw/main/install.sh | sh
+curl -fsSL https://github.com/mini0n23/op-termux/raw/main/install.sh | sh
 ```
 
 The same installer is attached to every release, so
-`curl -fsSL https://github.com/<owner>/<repo>/releases/latest/download/install.sh | sh` also works (or download it and
-run `sh install.sh` after reading it). The installer:
+`curl -fsSL https://github.com/mini0n23/op-termux/releases/latest/download/install.sh | sh` also works (or download it
+and run `sh install.sh` after reading it). The installer:
 
 - checks that you are on Termux/Android 9+ with a supported architecture;
 - installs missing Termux dependencies with `pkg` (`ripgrep`, `libc++`, `ca-certificates`);
@@ -325,8 +329,8 @@ tests/                          release, device-kit & installer/updater tests
 ### Release verification data (this local build, 2026-12-27)
 
 Built with the scripts above on Windows 11 x64 (GCC MinGW-w64 16.2, Rust 1.90.0, Zig 0.16.0/0.17.1, NDK r30,
-Bun 1.4.4). `dist/release/2.6.7-termux.1/` was produced with `--repo local/opencode-termux`; GitHub CI builds bake
-your real repository name instead.
+Bun 1.4.4). `dist/release/2.6.7-termux.1/` was produced with `--repo mini0n23/op-termux`; GitHub CI builds bake
+the same repository name (Linux-built binaries/archives can still differ in bytes because of toolchain build IDs).
 
 ```
 opencode.bin (arm64)   220,078,456 bytes  sha256 8b48c4ea2ae39ca3a5f03ebdd1e9aa33b46bbd659e1b3f3740d7b4542cb451eb
@@ -338,16 +342,16 @@ opencode.bin (x86_64)  227,154,544 bytes  sha256 5ebfe69cea64599a7a2aef8bd338897
   embedded: libopentui.so (de8b22726736b00e…), opencode-pty (545cc5b4edeb6110…),
             librust_pty.so (1fc9780e82c93088…)
 native libs: each verified to have zero unresolved symbols against the NDK API 28 Bionic stubs.
-local release artifacts (repo baked as local/opencode-termux; rebuilt fresh from clean checkouts):
-  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,329,565 bytes  sha256 1af9e7c3b3fc3fcbb5188e04d6b125aa824cade97d1b6dbffb8ac9e217cd6f56
-  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,966,387 bytes  sha256 75ffe6c983e12184d021946ac8c3b26a0f03e3a0b66bce299127d36378e0819d
-  install.sh (release asset)                     9,299 bytes       sha256 e6e0f0391366ca833f4ded99a4af3a6a91f0eaa20be62171e56ca5591febc2c5
-  install.sh (repo root)                         9,299 bytes       sha256 e6e0f0391366ca833f4ded99a4af3a6a91f0eaa20be62171e56ca5591febc2c5
-  release.json                                   415 bytes         sha256 81c5e78b196b672aab5f5a84a16f3e121107209fbc9f4860025cef56c3789c8d
-  SHA256SUMS                                     379 bytes         sha256 0f89ccc6365958442d4f770ffe9eae60e3690a96a1c5923f88db79dac0b4b76f
+local release artifacts (repo baked as mini0n23/op-termux; rebuilt fresh from clean checkouts):
+  opencode-termux-2.6.7-termux.1-aarch64.tar.gz  93,329,641 bytes  sha256 6a2efc4e642ae2bd500e955260f07aec84e749f14d5130fa5b26cdf4c683f898
+  opencode-termux-2.6.7-termux.1-x86_64.tar.gz   95,966,438 bytes  sha256 5ff90ae51795974ef5c9e7f2d84be12feecbacaedf7181c9b52214ec4c847c29
+  install.sh (release asset)                     9,296 bytes       sha256 9c3871b86b8173728d9d52fac8c456db55429259441b2b81f9e1e00aafe64b3f
+  install.sh (repo root)                         9,296 bytes       sha256 9c3871b86b8173728d9d52fac8c456db55429259441b2b81f9e1e00aafe64b3f
+  release.json                                   412 bytes         sha256 cf17a2520c5e1d414a302e37cce0d1958b0406b840d51b72559a1772febd98e1
+  SHA256SUMS                                     379 bytes         sha256 b0d53f1be51436fb6291a43014cf28828ddbdd4f2767197e6fb9d10473823a00
 device-test kits (for pre-publish checks on a real phone; also uploaded by the build workflow):
-  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,063,572 bytes  sha256 97bab8f4cacc60845f846b036e866ea84ec696599779fdc3ab3cd882f14d07da
-  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,702,721 bytes  sha256 30a35e52b5ca24084feb1af9114c65c6390bfbd7a3cace2bd0e08245d2fd5caf
+  opencode-termux-device-test-2.6.7-termux.1-aarch64.tar.gz  93,062,675 bytes  sha256 78f3955b50f04062e1f8c9ce31d470557a7c7905029ea88c0898a28de67c47b2
+  opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,703,110 bytes  sha256 1c577e9fceb12192ea3e80a71ba9a3bc019cf831186b1a5f41658436f637413b
 ```
 
 On-device verification (2026-12-27, Samsung SM-S928N, Android 17 / API 37, arm64-v8a, aarch64 kit in isolated mode):
