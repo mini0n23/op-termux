@@ -188,6 +188,18 @@ Two layers keep the build current without trusting unreviewed binaries:
 2. **On-device update.** `opencode-termux update` (or `opencode upgrade`) fetches the latest release from your
    repo, verifies `SHA256SUMS` and the internal file checksums, smoke-tests the new binary, backs up the current
    version (one backup) and installs. `opencode-termux rollback` restores the backup.
+3. **Local release fallback (no GitHub Actions needed).** If GitHub Actions is unavailable (for example an
+   account-level billing lock), the same compatibility-gated pipeline can run on a machine that has the bootstrapped
+   toolchains and a clean `main` checkout with push credentials:
+   ```sh
+   python scripts/local_release.py --check    # report whether a compatible upstream update exists
+   python scripts/local_release.py --update   # rebuild, test, push the lockfile and publish the release
+   python scripts/local_release.py --ensure-release  # verify or repair the current release assets
+   ```
+   It uses `GITHUB_TOKEN`/`GH_TOKEN` or the stored Git credential helper, stops without changes if upstream moved a
+   pinned component, and pushes/publishes only after the build and test suite pass. On Windows,
+   `scripts/run_local_release.ps1` wraps it for Task Scheduler and logs to `.tools/logs/local-release.log` (the PC
+   must be on at the scheduled time).
 
 ---
 
