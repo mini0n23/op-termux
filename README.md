@@ -266,11 +266,14 @@ No other upstream code is modified. The launcher/manager/tagfix sources are in `
 
 ### Known limitations (honest list)
 
-- **Device coverage**: the aarch64 build passed the full 32-check device-test suite on a real phone (Samsung SM-S928N,
-  Android 17 / API 37, arm64-v8a, Termux isolated mode, 2026-12-27): install/checksums, `doctor`, CLI, standalone and
-  managed server/API, persistent PTY, update/rollback and a 15 s TUI smoke test. The x86_64 build is compiled,
-  ELF-verified and covered by packaging/installer tests, but has not yet been exercised on an x86_64 Android device
-  or emulator. If something fails on your phone, run `opencode-termux doctor` and open an issue with the output and
+- **Device coverage**: both architectures passed the full 32-check device-test suite on Android:
+  - **aarch64**: real phone (Samsung SM-S928N, Android 17 / API 37, arm64-v8a, Termux isolated mode, 2026-12-27).
+  - **x86_64**: Android 11 / API 30 AOSP x86_64 emulator with official Termux v0.118.3 x86_64 (isolated mode,
+    2026-12-27). On the same emulator, the real Termux prefix was also tested: live install from the GitHub release,
+    `opencode-termux doctor` (all checks passed), TUI rendered in the Termux terminal, a real prompt to the bundled
+    free `Big Pickle` model returned `X64_OK` (3.8 s), `opencode-termux update --force` against the live release,
+    and `opencode-termux rollback`. Physical x86_64 hardware (Chromebooks/WSA) was not tested separately.
+  If something fails on your device, run `opencode-termux doctor` and open an issue with the output and
   `~/.local/share/opencode/log/opencode.log`.
 - **Web UI / `opencode serve` web client is not bundled**: the CLI is built with `--skip-web-ui` because the
   optional Rune Web UI requires an additional Rust/WASM build. The TUI, CLI, server API, shell tool and terminals are
@@ -366,11 +369,18 @@ device-test kits (for pre-publish checks on a real phone; also uploaded by the b
   opencode-termux-device-test-2.6.7-termux.1-x86_64.tar.gz   95,703,110 bytes  sha256 1c577e9fceb12192ea3e80a71ba9a3bc019cf831186b1a5f41658436f637413b
 ```
 
-On-device verification (2026-12-27, Samsung SM-S928N, Android 17 / API 37, arm64-v8a, aarch64 kit in isolated mode):
-**32/32 checks passed** — environment/kit checks, install (`SHA256SUMS`, `FILES.sha256`, `--version` smoke test),
-`doctor`, CLI/help/debug paths, standalone `/api/info` (`version=2.6.7`, `persistentPty=true`), managed service
-start/status, bundled `models` catalog, persistent PTY create/exec/read/remove/shutdown, real-binary update and
-rollback, and a 15 s TUI PTY smoke test. x86_64 has not yet been run on an x86_64 Android device/emulator.
+On-device verification (2026-12-27):
+- **aarch64** — Samsung SM-S928N, Android 17 / API 37, arm64-v8a, aarch64 kit in isolated mode: **32/32 checks
+  passed** — environment/kit checks, install (`SHA256SUMS`, `FILES.sha256`, `--version` smoke test), `doctor`,
+  CLI/help/debug paths, standalone `/api/info` (`version=2.6.7`, `persistentPty=true`), managed service
+  start/status, bundled `models` catalog, persistent PTY create/exec/read/remove/shutdown, real-binary update and
+  rollback, and a 15 s TUI PTY smoke test.
+- **x86_64** — Android 11 / API 30 AOSP x86_64 emulator, official Termux v0.118.3 x86_64, x86_64 kit in isolated
+  mode: **32/32 checks passed** (same suite). Real Termux prefix on the same emulator: live install from the GitHub
+  release (`Checksum OK`, `File checksums OK`, `Smoke test OK`), `opencode-termux doctor` all checks passed, TUI
+  rendered in the Termux terminal, a real prompt to the bundled free `Big Pickle` model returned `X64_OK` (3.8 s,
+  8.2 tok/s), `opencode-termux update --force` succeeded against the live release, and `opencode-termux rollback`
+  restored `2.6.7-termux.1`. Physical x86_64 hardware was not available for a separate test.
 
 ShellCheck 0.10.0 (`-s sh`, no findings) passes on the launcher, manager, installer, root `install.sh` and
 `device-test.sh`; actionlint 1.7.7 reports no issues on all four workflows. The test suite also installs through the

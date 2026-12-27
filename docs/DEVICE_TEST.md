@@ -161,3 +161,13 @@ satisfied. Draft assets require GitHub authentication to download, so use path A
 
 There is no substitute for the last two rows: an Android ELF cannot execute on the Windows/Linux build host, so the
 device test is the step that verifies the TUI, terminal/PTY and runtime behavior on actual Android/Bionic.
+
+### Verified results (2026-12-27)
+
+- **aarch64**: full `device-test.sh` suite passed 32/32 on a Samsung SM-S928N (Android 17 / API 37), isolated mode.
+- **x86_64**: full `device-test.sh` suite passed 32/32 on an Android 11 / API 30 AOSP x86_64 emulator with official
+  Termux v0.118.3 x86_64, isolated mode. In the real Termux prefix on the same emulator: live GitHub install,
+  `opencode-termux doctor` (all checks passed), TUI render in the Termux terminal, a real `Big Pickle` model prompt
+  returning `X64_OK`, `opencode-termux update --force`, and `opencode-termux rollback`.
+- **Still worth a manual check on your own device**: signing in with your own provider/account credentials, and
+  physical x86_64 hardware (Chromebooks/WSA). Run `opencode-termux doctor` and the device-test kit if in doubt.
