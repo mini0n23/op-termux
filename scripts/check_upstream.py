@@ -132,7 +132,7 @@ def main() -> int:
 
     lock["upstream"] = {"repo": UPSTREAM_REPO, "tag": tag, "version": version, "commit": commit}
     lock["release"]["version"] = f"{version}-termux.1"
-    LOCK_PATH.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    LOCK_PATH.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8", newline="\n")
     log(f"updated lock to {tag} ({commit}); release version {lock['release']['version']}")
     emit("changed", "true")
     emit("release_version", lock["release"]["version"])

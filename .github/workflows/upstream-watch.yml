@@ -22,6 +22,8 @@ jobs:
 
       - name: Check upstream OpenCode releases
         id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/check_upstream.py --update
 
       - name: Commit updated lockfile

@@ -165,7 +165,27 @@ def check_root_installer() -> None:
         subprocess.run([sh, "-n", str(ROOT / "install.sh")], check=True)
 
 
+def check_toolchain_lock() -> None:
+    """Every host tag used by scripts/bootstrap.py must have verified toolchain entries in upstream.lock.json."""
+    lock = load_lock()
+    bun_assets = lock["bun"]["assets"]
+    ndk_assets = lock["toolchains"]["android_ndk"]["assets"]
+    zig_versions = lock["toolchains"]["zig"]
+    rustup = lock["toolchains"]["rustup_init"]
+    assert lock["opentui"]["zig"] in zig_versions and lock["ghostty"]["zig"] in zig_versions
+    for host in ("windows-x64", "linux-x64"):
+        assert host in bun_assets and len(bun_assets[host].get("sha256", "")) == 64, f"Bun asset missing for {host}"
+        assert host in ndk_assets and ndk_assets[host].get("url"), f"Android NDK asset missing for {host}"
+        assert ndk_assets[host].get("sha1") or ndk_assets[host].get("sha256"), f"Android NDK checksum missing for {host}"
+        assert host in rustup and len(rustup[host].get("sha256", "")) == 64, f"rustup-init missing for {host}"
+        for version, entries in zig_versions.items():
+            assert host in entries and len(entries[host].get("sha256", "")) == 64, f"Zig {version} missing for {host}"
+    assert sorted(lock["patches"]) == sorted(p.name for p in (ROOT / "patches").glob("*.patch"))
+    print("TOOLCHAIN LOCK OK")
+
+
 def main() -> int:
+    check_toolchain_lock()
     if len(sys.argv) > 1:
         release_dir = Path(sys.argv[1]).resolve()
         check_release(release_dir)

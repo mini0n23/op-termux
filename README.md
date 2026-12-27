@@ -47,10 +47,10 @@ Every pin, URL and checksum lives in [`upstream.lock.json`](upstream.lock.json).
 | Play Store Termux | ❌ Not supported (install Termux from F-Droid or GitHub) |
 
 Disk space: the installed `opencode.bin` is ~220 MB (arm64) / ~227 MB (x86_64); the compressed release tarball is
-~93–96 MB. Allow **~550 MiB free for a fresh install** and **~800 MiB free for an update** — the tarball, extracted
-stage, verified rollback backup and new copy coexist briefly; `opencode-termux update` preflights free space and
-aborts cleanly. After an update the previous release stays as the rollback backup (~210–217 MiB), so steady usage is
-~420–435 MiB until the next update or `opencode-termux rollback`.
+~93–96 MB. Allow **600,000 KiB (~586 MiB) free for a fresh install** and **850,000 KiB (~830 MiB) free for an
+update** — the tarball, extracted stage, verified rollback backup and new copy coexist briefly; the installer and
+updater preflight free space and abort cleanly before writing. After an update the previous release stays as the
+rollback backup (~210–217 MiB), so steady usage is ~420–435 MiB until the next update or `opencode-termux rollback`.
 
 ---
 
@@ -388,8 +388,8 @@ and embedded payload layout reflect the build host/toolchain cache; the verifica
 - **Update fails with checksum mismatch** — the download is corrupt or `SHA256SUMS` does not match the artifact;
   nothing was changed. Retry on a stable connection, or install a specific version with
   `opencode-termux update --version 2.6.7-termux.1`.
-- **Update fails with "not enough free space" / ENOSPC** — free ~800 MiB and retry; the preflight refuses before
-  downloading when less than ~830 MiB is available. `rollback` verifies the backup's checksums and refuses a corrupt
+- **Update fails with "not enough free space" / ENOSPC** — free ~830 MiB and retry; the preflight refuses before
+  downloading when less than 850,000 KiB (~830 MiB) is available. `rollback` verifies the backup's checksums and refuses a corrupt
   or incomplete backup without touching the current install. Note that re-running `install.sh` is a fresh install:
   it removes any stale rollback backup (use `opencode-termux update --force` to reinstall while keeping rollback).
 - **Logs** — `~/.local/share/opencode/log/opencode.log` (add `OPENCODE_LOG_LEVEL=DEBUG` for more detail, and redact
