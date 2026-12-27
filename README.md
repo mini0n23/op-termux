@@ -411,6 +411,9 @@ and embedded payload layout reflect the build host/toolchain cache; the verifica
   ≤ 107 bytes. With a custom/isolated prefix or long `TMPDIR`, export a short directory, e.g.
   `OPENCODE_PTY_SOCKET_DIR=/data/data/com.termux/files/usr/tmp opencode`, then run `opencode-termux doctor`.
 - **File search finds nothing** — `pkg install ripgrep` (the launcher does not bundle `rg`).
+- **Installer stops at `pkg install -y ripgrep failed`** — the Termux package mirror returned an error (for example
+  HTTP 429 rate limit) or is unreachable. Run `termux-change-repo` (or switch mirrors and `pkg install -y ripgrep`),
+  then re-run the installer. This is a Termux package-mirror issue, not an OpenCode download failure.
 - **Update fails with checksum mismatch** — the download is corrupt or `SHA256SUMS` does not match the artifact;
   nothing was changed. Retry on a stable connection, or install a specific version with
   `opencode-termux update --version 2.6.7-termux.1`.
